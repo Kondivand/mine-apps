@@ -258,7 +258,7 @@
     <header>
       <div class="title-wrap">
         <h1>Aktiekurser</h1>
-        <span class="version">v1.0.6</span>
+        <span class="version">v1.0.7</span>
       </div>
       <span class="updated" id="updated">Ikke hentet endnu</span>
     </header>
@@ -273,28 +273,40 @@
     <div class="cards" id="cards"></div>
 
     <div class="key-box">
-      <label class="key-label" for="apiKeyInput">Finnhub API-nøgle (gemmes lokalt på enheden)</label>
+      <label class="key-label" for="apiKeyInput">API-nøgle (gemmes lokalt på enheden)</label>
       <div class="key-row">
-        <input class="key-input" id="apiKeyInput" type="password" placeholder="Indsæt din Finnhub API-nøgle" autocomplete="off" />
+        <input class="key-input" id="apiKeyInput" type="password" placeholder="Indsæt din API-nøgle" autocomplete="off" />
         <button class="save-btn" type="button" onclick="saveApiKey()">Gem nøgle</button>
       </div>
       <div class="key-status" id="keyStatus">Ingen API-nøgle gemt endnu.</div>
     </div>
 
     <footer>
-      Kurser via Finnhub API med nøgle gemt lokalt i browseren.
+      Test-version til API-nøgle gemt lokalt i browseren.
     </footer>
   </div>
 
   <script>
     const STOCKS = [
-      { name: 'Novo Nordisk B', symbol: 'NOVO-B.CO' },
-      { name: 'Danske Bank',    symbol: 'DANSKE.CO' },
-      { name: 'Jyske Bank',     symbol: 'JYSK.CO' }
+      {
+        name: 'Novo Nordisk B',
+        symbol: 'NOVO-B.CO',
+        candidates: ['NOVO-B.CO', 'NOVO_B.CO', 'NOVO-B.CPH', 'NOVO_B.CPH', 'NOVO-B.XCSE', 'NVO']
+      },
+      {
+        name: 'Danske Bank',
+        symbol: 'DANSKE.CO',
+        candidates: ['DANSKE.CO', 'DANSKE.CPH', 'DANSKE.XCSE', 'DANSKE']
+      },
+      {
+        name: 'Jyske Bank',
+        symbol: 'JYSK.CO',
+        candidates: ['JYSK.CO', 'JYSK.CPH', 'JYSK.XCSE', 'JYSK']
+      }
     ];
 
     const STORAGE_KEY = 'aktiekurser_cache_v1';
-    const API_KEY_STORAGE = 'aktiekurser_finnhub_key_v1';
+    const API_KEY_STORAGE = 'aktiekurser_api_key_v1';
 
     const cardsEl = document.getElementById('cards');
     const updatedEl = document.getElementById('updated');
@@ -327,30 +339,104 @@
       updateKeyUi();
     }
 
-    async function fetchSingleStock(symbol, apiKey) {
-      const url = `https://finnhub.io/api/v1/quote?symbol=${encodeURIComponent(symbol)}&token=${encodeURIComponent(apiKey)}`;
-      const res = await fetch(url, { cache: 'no-store' });
-      if (!res.ok) {
-        throw new Error(`${symbol}: HTTP ${res.status}`);
+    function extractQuoteFromPayload(payload, displaySymbol) {
+      const item = Array.isArray(payload?.data)
+        ? payload.data[0]
+        : (payload?.quote || payload?.result || payload);
+
+      const rawPrice =
+        item?.price ??
+        item?.c ??
+        item?.last ??
+        item?.regularMarketPrice ??
+        item?.close;
+
+      const price = typeof rawPrice === 'number' ? rawPrice : parseFloat(rawPrice);
+      if (typeof price !== 'number' || Number.isNaN(price) || price <= 0) {
+        return null;
       }
 
-      const data = await res.json();
-      if (!data || typeof data.c !== 'number' || data.c === 0) {
-        throw new Error(`${symbol}: ingen kursdata i svar`);
-      }
+      const rawPrev =
+        item?.previous_close ??
+        item?.prev_close ??
+        item?.pc ??
+        item?.regularMarketPreviousClose ??
+        price;
 
-      const price = data.c;
-      const prevClose = typeof data.pc === 'number' && data.pc > 0 ? data.pc : price;
-      const diff = typeof data.d === 'number' ? data.d : (price - prevClose);
-      const pct = typeof data.dp === 'number' ? data.dp : (prevClose ? (diff / prevClose) * 100 : 0);
+      const prevClose = typeof rawPrev === 'number' && rawPrev > 0 ? rawPrev : price;
+
+      const rawDiff = item?.change ?? item?.d;
+      const diff = typeof rawDiff === 'number' ? rawDiff : (price - prevClose);
+
+      const rawPct = item?.percent_change ?? item?.dp;
+      const pct = typeof rawPct === 'number' ? rawPct : (prevClose ? (diff / prevClose) * 100 : 0);
+
+      const currency = item?.currency || (displaySymbol.endsWith('.CO') || displaySymbol.endsWith('.CPH') ? 'DKK' : 'USD');
 
       return {
-        symbol,
+        symbol: displaySymbol,
         price,
         diff,
         pct,
-        currency: 'DKK'
+        currency
       };
+    }
+
+    async function tryEndpoint(url, headers, displaySymbol) {
+      const res = await fetch(url, {
+        cache: 'no-store',
+        headers
+      });
+
+      let json = null;
+      try {
+        json = await res.json();
+      } catch (_) {
+        json = null;
+      }
+
+      if (!res.ok) {
+        const msg = json?.message || json?.error || `HTTP ${res.status}`;
+        return { ok: false, error: `${displaySymbol}: ${msg}` };
+      }
+
+      const parsed = extractQuoteFromPayload(json, displaySymbol);
+      if (!parsed) {
+        const msg = json?.message || json?.error || 'ingen kursdata i svar';
+        return { ok: false, error: `${displaySymbol}: ${msg}` };
+      }
+
+      return { ok: true, quote: parsed };
+    }
+
+    async function fetchSingleStock(stock, apiKey) {
+      const authHeaders = {
+        'Authorization': `Bearer ${apiKey}`,
+        'X-API-Key': apiKey
+      };
+
+      let lastErr = `${stock.symbol}: intet svar`;
+
+      for (const candidate of stock.candidates) {
+        const endpoints = [
+          `https://api.finimpulse.com/v1/quote?symbol=${encodeURIComponent(candidate)}&apikey=${encodeURIComponent(apiKey)}`,
+          `https://api.finimpulse.com/v1/market-data/quote?symbol=${encodeURIComponent(candidate)}&token=${encodeURIComponent(apiKey)}`
+        ];
+
+        for (const ep of endpoints) {
+          try {
+            const attempt = await tryEndpoint(ep, authHeaders, stock.symbol);
+            if (attempt.ok) {
+              return attempt.quote;
+            }
+            lastErr = attempt.error;
+          } catch (err) {
+            lastErr = `${stock.symbol}: ${err?.message || 'netværksfejl'}`;
+          }
+        }
+      }
+
+      throw new Error(lastErr);
     }
 
     function formatNumber(num) {
@@ -401,7 +487,7 @@
     async function fetchAllStocks() {
       const apiKey = getApiKey();
       if (!apiKey) {
-        errorBox.textContent = 'Indsæt og gem først din Finnhub API-nøgle nederst på siden.';
+        errorBox.textContent = 'Indsæt og gem først din API-nøgle nederst på siden.';
         errorBox.style.display = 'block';
         return;
       }
@@ -413,7 +499,7 @@
 
       try {
         const results = await Promise.all(
-          STOCKS.map(s => fetchSingleStock(s.symbol, apiKey))
+          STOCKS.map(s => fetchSingleStock(s, apiKey))
         );
 
         const quotes = {};
