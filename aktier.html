@@ -51,8 +51,15 @@
     header {
       display: flex;
       justify-content: space-between;
-      align-items: baseline;
+      align-items: center;
+      gap: 10px;
       margin-bottom: 20px;
+    }
+
+    .title-group {
+      display: flex;
+      align-items: center;
+      gap: 8px;
     }
 
     h1 {
@@ -61,9 +68,21 @@
       letter-spacing: -0.5px;
     }
 
+    .version-tag {
+      font-size: 0.78rem;
+      font-weight: 700;
+      color: var(--muted);
+      background: rgba(15, 23, 42, 0.7);
+      border: 1px solid var(--border);
+      padding: 4px 8px;
+      border-radius: 8px;
+      font-variant-numeric: tabular-nums;
+    }
+
     .updated {
       font-size: 0.8rem;
       color: var(--muted);
+      text-align: right;
     }
 
     .refresh-btn {
@@ -171,186 +190,4 @@
 
     .change.neutral {
       color: var(--muted);
-      background: rgba(148, 163, 184, 0.15);
-    }
-
-    .error-box {
-      background: rgba(244, 63, 94, 0.15);
-      border: 1px solid var(--down);
-      color: #fecdd3;
-      padding: 12px 14px;
-      border-radius: 12px;
-      font-size: 0.9rem;
-      margin-bottom: 16px;
-      display: none;
-    }
-
-    footer {
-      margin-top: 24px;
-      text-align: center;
-      font-size: 0.78rem;
-      color: var(--muted);
-      line-height: 1.5;
-    }
-  </style>
-</head>
-<body>
-  <div class="app">
-    <header>
-      <h1>Aktiekurser</h1>
-      <span class="updated" id="updated">Ikke hentet endnu</span>
-    </header>
-
-    <button class="refresh-btn" id="refreshBtn" onclick="fetchAllStocks()">
-      <span class="spinner"></span>
-      <span id="btnText">Hent aktuelle kurser</span>
-    </button>
-
-    <div class="error-box" id="errorBox"></div>
-
-    <div class="cards" id="cards"></div>
-
-    <footer>
-      Kurser i DKK fra Nasdaq Copenhagen via Yahoo Finance (ca. 15 min. forsinkelse).
-    </footer>
-  </div>
-
-  <script>
-    const STOCKS = [
-      { name: 'Novo Nordisk B', symbol: 'NOVO-B.CO' },
-      { name: 'Danske Bank',    symbol: 'DANSKE.CO' },
-      { name: 'Jyske Bank',     symbol: 'JYSK.CO' }
-    ];
-
-    const PROXIES = [
-      url => `https://corsproxy.io/?url=${encodeURIComponent(url)}`,
-      url => `https://api.allorigins.win/raw?url=${encodeURIComponent(url)}`
-    ];
-
-    const STORAGE_KEY = 'aktiekurser_cache_v1';
-    const cardsEl = document.getElementById('cards');
-    const updatedEl = document.getElementById('updated');
-    const refreshBtn = document.getElementById('refreshBtn');
-    const btnText = document.getElementById('btnText');
-    const errorBox = document.getElementById('errorBox');
-
-    function parseYahooChart(data, symbol) {
-      const meta = data?.chart?.result?.[0]?.meta;
-      if (!meta || typeof meta.regularMarketPrice !== 'number') {
-        throw new Error('Ugyldigt svar fra datakilde');
-      }
-
-      const price = meta.regularMarketPrice;
-      const prevClose = meta.chartPreviousClose || meta.previousClose || price;
-      const diff = price - prevClose;
-      const pct = prevClose ? (diff / prevClose) * 100 : 0;
-
-      return {
-        symbol,
-        price,
-        diff,
-        pct,
-        currency: meta.currency || 'DKK'
-      };
-    }
-
-    async function fetchSingleStock(symbol) {
-      const yahooUrl = `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(symbol)}?interval=1d&range=1d`;
-      let lastErr = new Error('Ingen proxy svarede');
-
-      for (const makeProxyUrl of PROXIES) {
-        try {
-          const res = await fetch(makeProxyUrl(yahooUrl), { cache: 'no-store' });
-          if (!res.ok) throw new Error(`HTTP ${res.status}`);
-          const data = await res.json();
-          return parseYahooChart(data, symbol);
-        } catch (err) {
-          lastErr = err;
-        }
-      }
-
-      throw lastErr;
-    }
-
-    function formatNumber(num) {
-      return num.toLocaleString('da-DK', {
-        minimumFractionDigits: 2,
-        maximumFractionDigits: 2
-      });
-    }
-
-    function render(cache) {
-      cardsEl.innerHTML = '';
-
-      STOCKS.forEach(stock => {
-        const quote = cache?.quotes?.[stock.symbol];
-        const card = document.createElement('div');
-        card.className = 'card';
-
-        let priceHtml = '—';
-        let changeHtml = '<span class="change neutral">Tryk på knappen</span>';
-
-        if (quote) {
-          priceHtml = `${formatNumber(quote.price)} <small style="font-size:0.75rem;color:var(--muted)">${quote.currency}</small>`;
-          const sign = quote.diff > 0 ? '+' : '';
-          const cls = quote.diff > 0.001 ? 'up' : (quote.diff < -0.001 ? 'down' : 'neutral');
-          changeHtml = `<span class="change ${cls}">${sign}${formatNumber(quote.diff)} (${sign}${formatNumber(quote.pct)}%)</span>`;
-        }
-
-        card.innerHTML = `
-          <div class="stock-info">
-            <h2>${stock.name}</h2>
-            <div class="ticker">${stock.symbol}</div>
-          </div>
-          <div class="price-info">
-            <div class="price">${priceHtml}</div>
-            ${changeHtml}
-          </div>
-        `;
-
-        cardsEl.appendChild(card);
-      });
-
-      if (cache?.timestamp) {
-        const d = new Date(cache.timestamp);
-        updatedEl.textContent = 'Opdateret ' + d.toLocaleTimeString('da-DK', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
-      }
-    }
-
-    async function fetchAllStocks() {
-      refreshBtn.disabled = true;
-      refreshBtn.classList.add('loading');
-      btnText.textContent = 'Henter kurser...';
-      errorBox.style.display = 'none';
-
-      try {
-        const results = await Promise.all(
-          STOCKS.map(s => fetchSingleStock(s.symbol))
-        );
-
-        const quotes = {};
-        results.forEach(r => { quotes[r.symbol] = r; });
-
-        const cache = {
-          timestamp: Date.now(),
-          quotes
-        };
-
-        localStorage.setItem(STORAGE_KEY, JSON.stringify(cache));
-        render(cache);
-      } catch (err) {
-        errorBox.textContent = `Kunne ikke hente kurser lige nu (${err.message || 'ukendt fejl'}). Offentlige CORS-proxies kan være midlertidigt blokerede eller overbelastede.`;
-        errorBox.style.display = 'block';
-        console.error(err);
-      } finally {
-        refreshBtn.disabled = false;
-        refreshBtn.classList.remove('loading');
-        btnText.textContent = 'Opdater aktiekurser';
-      }
-    }
-
-    const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || 'null');
-    render(saved);
-  </script>
-</body>
-</html>
+      background: rgba(148, 163, 184,
