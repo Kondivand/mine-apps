@@ -1,0 +1,885 @@
+<!DOCTYPE html>
+<html lang="da">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="Padel Point" />
+  <meta name="theme-color" content="#0b1120" />
+  <title>Padel Point</title>
+  <style>
+    :root {
+      --bg: #0b1120;
+      --surface: #131c31;
+      --surface-hover: #1a2744;
+      --border: #253556;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --team-red: #ef4444;
+      --team-green: #22c55e;
+      --serve: #facc15;
+    }
+
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      background: var(--bg);
+      color: var(--text);
+      overflow: hidden;
+    }
+
+    .app {
+      width: 100%;
+      height: 100%;
+      display: grid;
+      grid-template-rows: auto 1fr auto;
+      padding:
+        calc(env(safe-area-inset-top) + 8px)
+        calc(env(safe-area-inset-right) + 12px)
+        calc(env(safe-area-inset-bottom) + 10px)
+        calc(env(safe-area-inset-left) + 12px);
+      gap: 10px;
+    }
+
+    .topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 8px 14px;
+      flex-wrap: wrap;
+    }
+
+    .status-group {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .status-pill {
+      font-size: 0.9rem;
+      font-weight: 700;
+      letter-spacing: 0.3px;
+      color: var(--serve);
+    }
+
+    .badge-btn {
+      font-size: 0.78rem;
+      font-weight: 700;
+      padding: 5px 10px;
+      border-radius: 999px;
+      background: rgba(148, 163, 184, 0.14);
+      color: var(--muted);
+      border: 1px solid rgba(148, 163, 184, 0.3);
+      cursor: pointer;
+    }
+
+    .badge-btn.active {
+      background: rgba(34, 197, 94, 0.16);
+      color: #86efac;
+      border-color: rgba(34, 197, 94, 0.45);
+    }
+
+    .badge-btn.listening {
+      background: rgba(56, 189, 248, 0.18);
+      color: #7dd3fc;
+      border-color: rgba(56, 189, 248, 0.55);
+      animation: pulse 1.6s infinite;
+    }
+
+    @keyframes pulse {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0.6; }
+    }
+
+    .heard-toast {
+      font-size: 0.78rem;
+      color: var(--muted);
+      padding: 2px 6px;
+    }
+
+    .top-actions {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .version-tag {
+      font-size: 0.78rem;
+      font-weight: 700;
+      color: var(--muted);
+      background: rgba(15, 23, 42, 0.65);
+      border: 1px solid var(--border);
+      padding: 5px 9px;
+      border-radius: 9px;
+      font-variant-numeric: tabular-nums;
+    }
+
+    button {
+      background: var(--surface);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      font-weight: 700;
+      cursor: pointer;
+      transition: transform 0.08s ease, background 0.12s ease;
+    }
+
+    button:active:not(:disabled) {
+      transform: scale(0.97);
+    }
+
+    button:disabled {
+      opacity: 0.35;
+      cursor: not-allowed;
+    }
+
+    .top-actions button {
+      padding: 8px 14px;
+      font-size: 0.88rem;
+    }
+
+    .top-actions button.danger {
+      border-color: rgba(248, 113, 113, 0.45);
+      color: #fca5a5;
+    }
+
+    .courts {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 12px;
+      min-height: 0;
+    }
+
+    @media (orientation: portrait) {
+      .courts {
+        grid-template-columns: 1fr;
+        grid-template-rows: 1fr 1fr;
+      }
+    }
+
+    .team-panel {
+      background: var(--surface);
+      border: 2px solid var(--border);
+      border-radius: 22px;
+      padding: 12px 16px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      cursor: pointer;
+      position: relative;
+      min-height: 0;
+      transition: box-shadow 0.15s ease;
+    }
+
+    .team-panel[data-team="RED"] {
+      border-top: 6px solid var(--team-red);
+      background: linear-gradient(180deg, rgba(239, 68, 68, 0.10) 0%, var(--surface) 38%);
+    }
+
+    .team-panel[data-team="GREEN"] {
+      border-top: 6px solid var(--team-green);
+      background: linear-gradient(180deg, rgba(34, 197, 94, 0.10) 0%, var(--surface) 38%);
+    }
+
+    .team-panel.voice-flash {
+      box-shadow: 0 0 0 4px rgba(255, 255, 255, 0.35);
+    }
+
+    .team-panel:active {
+      background-color: var(--surface-hover);
+    }
+
+    .team-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    .team-name {
+      font-size: clamp(1.15rem, 2.2vw, 1.55rem);
+      font-weight: 800;
+      background: transparent;
+      border: none;
+      color: var(--text);
+      padding: 2px 6px;
+      border-radius: 8px;
+      width: 65%;
+      outline: none;
+    }
+
+    .team-name:focus {
+      background: rgba(255, 255, 255, 0.08);
+      user-select: text;
+    }
+
+    .serve-badge {
+      font-size: 0.82rem;
+      font-weight: 800;
+      padding: 5px 10px;
+      border-radius: 999px;
+      background: rgba(250, 204, 21, 0.14);
+      color: var(--serve);
+      border: 1px solid rgba(250, 204, 21, 0.4);
+      opacity: 0.22;
+    }
+
+    .team-panel.serving .serve-badge {
+      opacity: 1;
+    }
+
+    .points-box {
+      flex: 1;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      min-height: 0;
+      padding: 2px 0;
+    }
+
+    .points {
+      font-size: clamp(6.2rem, 23vw, 16.5rem);
+      line-height: 0.92;
+      font-weight: 900;
+      font-variant-numeric: tabular-nums;
+      letter-spacing: -3px;
+    }
+
+    .team-panel[data-team="RED"] .points {
+      color: var(--team-red);
+    }
+
+    .team-panel[data-team="GREEN"] .points {
+      color: var(--team-green);
+    }
+
+    .panel-footer {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding-top: 8px;
+      border-top: 1px solid var(--border);
+    }
+
+    .games-sets {
+      display: flex;
+      align-items: center;
+      gap: 16px;
+    }
+
+    .stat-group {
+      display: flex;
+      align-items: baseline;
+      gap: 6px;
+    }
+
+    .stat-label {
+      font-size: 0.82rem;
+      text-transform: uppercase;
+      letter-spacing: 0.8px;
+      color: var(--muted);
+      font-weight: 700;
+    }
+
+    .stat-val {
+      font-size: clamp(1.4rem, 3.4vw, 2.2rem);
+      font-weight: 800;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .minus-btn {
+      padding: 6px 11px;
+      font-size: 0.82rem;
+      border-radius: 9px;
+      background: rgba(15, 23, 42, 0.7);
+      border: 1px solid var(--border);
+      color: var(--muted);
+      flex-shrink: 0;
+    }
+
+    .minus-btn:hover:not(:disabled) {
+      color: var(--text);
+      border-color: #475569;
+    }
+
+    .bottombar {
+      display: grid;
+      grid-template-columns: 1fr 1fr 1fr;
+      gap: 10px;
+    }
+
+    .bottombar button {
+      padding: 12px 10px;
+      font-size: 0.95rem;
+    }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <div class="topbar">
+      <div class="status-group">
+        <div class="status-pill" id="statusText">Fordel (AD) · Sæt 1</div>
+        <button class="badge-btn" id="wakeLockBtn" onclick="toggleWakeLock()" title="Hold iPad-skærmen vågen">Skærm: Auto</button>
+        <button class="badge-btn" id="micBtn" onclick="toggleVoice()" title="Sig 'rød' eller 'grøn' for point">Mikrofon: Fra</button>
+        <span class="heard-toast" id="heardText"></span>
+      </div>
+      <div class="top-actions">
+        <span class="version-tag">v1.7e</span>
+        <button id="undoBtn" disabled>↩ Fortryd</button>
+        <button id="resetBtn" class="danger">Nulstil</button>
+      </div>
+    </div>
+
+    <div class="courts">
+      <div class="team-panel serving" id="panelRED" data-team="RED" onclick="handlePoint('RED', event)">
+        <div class="team-header">
+          <input class="team-name" id="nameRED" value="Rød" aria-label="Rød holdnavn" onclick="event.stopPropagation()" />
+          <span class="serve-badge" onclick="setServer('RED', event)">● SERV</span>
+        </div>
+        <div class="points-box">
+          <div class="points" id="ptsRED">0</div>
+        </div>
+        <div class="panel-footer">
+          <div class="games-sets">
+            <div class="stat-group">
+              <span class="stat-label">Partier</span>
+              <span class="stat-val" id="gamesRED">0</span>
+            </div>
+            <div class="stat-group">
+              <span class="stat-label">Sæt</span>
+              <span class="stat-val" id="setsRED">0</span>
+            </div>
+          </div>
+          <button class="minus-btn" id="minusRED" onclick="subtractPoint('RED', event)" title="Træk 1 point fra Rød">−1 point</button>
+        </div>
+      </div>
+
+      <div class="team-panel" id="panelGREEN" data-team="GREEN" onclick="handlePoint('GREEN', event)">
+        <div class="team-header">
+          <input class="team-name" id="nameGREEN" value="Grøn" aria-label="Grøn holdnavn" onclick="event.stopPropagation()" />
+          <span class="serve-badge" onclick="setServer('GREEN', event)">● SERV</span>
+        </div>
+        <div class="points-box">
+          <div class="points" id="ptsGREEN">0</div>
+        </div>
+        <div class="panel-footer">
+          <div class="games-sets">
+            <div class="stat-group">
+              <span class="stat-label">Partier</span>
+              <span class="stat-val" id="gamesGREEN">0</span>
+            </div>
+            <div class="stat-group">
+              <span class="stat-label">Sæt</span>
+              <span class="stat-val" id="setsGREEN">0</span>
+            </div>
+          </div>
+          <button class="minus-btn" id="minusGREEN" onclick="subtractPoint('GREEN', event)" title="Træk 1 point fra Grøn">−1 point</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="bottombar">
+      <button id="modeBtn" onclick="toggleDeuceMode()">Regel: Fordel (AD)</button>
+      <button onclick="switchServer()">Skift serv</button>
+      <button onclick="newSet()">Nyt sæt</button>
+    </div>
+  </div>
+
+  <script>
+    const POINT_LABELS = ['0', '15', '30', '40'];
+    const SAME_TEAM_COOLDOWN_MS = 4000;
+    const SETTLE_MS = 300;
+
+    let state = createInitialState();
+    let history = [];
+    let wakeLock = null;
+    let wakeLockDesired = true;
+    let silentAudioCtx = null;
+    let silentOsc = null;
+
+    const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+    let recognition = null;
+    let voiceEnabled = false;
+    let lastTeamPointTime = { RED: 0, GREEN: 0 };
+    let settleTimer = null;
+    let pendingPhrase = '';
+    let restartTimer = null;
+
+    function createInitialState() {
+      return {
+        pts: { RED: 0, GREEN: 0 },
+        games: { RED: 0, GREEN: 0 },
+        sets: { RED: 0, GREEN: 0 },
+        setNumber: 1,
+        server: 'RED',
+        goldenPoint: false,
+        tiebreak: false
+      };
+    }
+
+    function snapshot() {
+      history.push(JSON.stringify(state));
+      if (history.length > 50) history.shift();
+    }
+
+    function undo() {
+      if (!history.length) return;
+      state = JSON.parse(history.pop());
+      render();
+    }
+
+    function subtractPoint(team, event) {
+      event.stopPropagation();
+      const other = team === 'RED' ? 'GREEN' : 'RED';
+      const pTeam = state.pts[team];
+      const pOther = state.pts[other];
+
+      if (state.tiebreak) {
+        if (pTeam <= 0) return;
+        snapshot();
+        state.pts[team] = pTeam - 1;
+        render();
+        return;
+      }
+
+      if (pTeam === 'AD') {
+        snapshot();
+        state.pts[team] = 3;
+        render();
+        return;
+      }
+
+      if (typeof pTeam === 'number' && pTeam > 0) {
+        snapshot();
+        state.pts[team] = pTeam - 1;
+        if (state.pts[team] < 3 && pOther === 'AD') {
+          state.pts[other] = 3;
+        }
+        render();
+      }
+    }
+
+    function resetMatch() {
+      snapshot();
+      const names = {
+        RED: document.getElementById('nameRED').value,
+        GREEN: document.getElementById('nameGREEN').value
+      };
+      state = createInitialState();
+      document.getElementById('nameRED').value = names.RED;
+      document.getElementById('nameGREEN').value = names.GREEN;
+      render();
+    }
+
+    function newSet() {
+      snapshot();
+      state.pts = { RED: 0, GREEN: 0 };
+      state.games = { RED: 0, GREEN: 0 };
+      state.setNumber += 1;
+      state.tiebreak = false;
+      render();
+    }
+
+    function toggleDeuceMode() {
+      snapshot();
+      state.goldenPoint = !state.goldenPoint;
+      render();
+    }
+
+    function switchServer() {
+      snapshot();
+      state.server = state.server === 'RED' ? 'GREEN' : 'RED';
+      render();
+    }
+
+    function setServer(team, event) {
+      event.stopPropagation();
+      snapshot();
+      state.server = team;
+      render();
+    }
+
+    function winGame(winner) {
+      state.pts = { RED: 0, GREEN: 0 };
+      state.games[winner] += 1;
+      state.server = state.server === 'RED' ? 'GREEN' : 'RED';
+
+      const gRed = state.games.RED;
+      const gGreen = state.games.GREEN;
+
+      const setWon =
+        (state.games[winner] >= 6 && Math.abs(gRed - gGreen) >= 2) ||
+        state.games[winner] === 7;
+
+      state.tiebreak = (gRed === 6 && gGreen === 6);
+
+      if (setWon) {
+        state.sets[winner] += 1;
+        state.games = { RED: 0, GREEN: 0 };
+        state.setNumber += 1;
+        state.tiebreak = false;
+      }
+    }
+
+    function awardPoint(team) {
+      snapshot();
+      const other = team === 'RED' ? 'GREEN' : 'RED';
+
+      if (state.tiebreak) {
+        state.pts[team] += 1;
+        const totalPts = state.pts.RED + state.pts.GREEN;
+        if (totalPts % 2 === 1) {
+          state.server = state.server === 'RED' ? 'GREEN' : 'RED';
+        }
+        if (state.pts[team] >= 7 && state.pts[team] - state.pts[other] >= 2) {
+          winGame(team);
+        }
+        render();
+        return;
+      }
+
+      const pTeam = state.pts[team];
+      const pOther = state.pts[other];
+
+      if (state.goldenPoint) {
+        if (pTeam < 3) {
+          state.pts[team] = pTeam + 1;
+        } else {
+          winGame(team);
+        }
+      } else {
+        if (pTeam === 'AD') {
+          winGame(team);
+        } else if (pOther === 'AD') {
+          state.pts[other] = 3;
+        } else if (pTeam === 3 && pOther === 3) {
+          state.pts[team] = 'AD';
+        } else if (pTeam < 3) {
+          state.pts[team] = pTeam + 1;
+        } else {
+          winGame(team);
+        }
+      }
+
+      render();
+    }
+
+    function handlePoint(team, event) {
+      if (event.target.tagName === 'INPUT' || event.target.closest('button')) return;
+      awardPoint(team);
+    }
+
+    function formatPoints(team) {
+      const val = state.pts[team];
+      if (state.tiebreak) return String(val);
+      if (val === 'AD') return 'AD';
+      return POINT_LABELS[val] ?? '0';
+    }
+
+    function canSubtract(team) {
+      const val = state.pts[team];
+      if (state.tiebreak) return val > 0;
+      return val === 'AD' || (typeof val === 'number' && val > 0);
+    }
+
+    function render() {
+      document.getElementById('ptsRED').textContent = formatPoints('RED');
+      document.getElementById('ptsGREEN').textContent = formatPoints('GREEN');
+      document.getElementById('gamesRED').textContent = state.games.RED;
+      document.getElementById('gamesGREEN').textContent = state.games.GREEN;
+      document.getElementById('setsRED').textContent = state.sets.RED;
+      document.getElementById('setsGREEN').textContent = state.sets.GREEN;
+
+      document.getElementById('minusRED').disabled = !canSubtract('RED');
+      document.getElementById('minusGREEN').disabled = !canSubtract('GREEN');
+
+      document.getElementById('panelRED').classList.toggle('serving', state.server === 'RED');
+      document.getElementById('panelGREEN').classList.toggle('serving', state.server === 'GREEN');
+
+      const ruleLabel = state.goldenPoint ? 'Golden Point' : 'Fordel (AD)';
+      document.getElementById('modeBtn').textContent = `Regel: ${ruleLabel}`;
+
+      const statusParts = [`Sæt ${state.setNumber}`, ruleLabel];
+      if (state.tiebreak) statusParts.push('Tiebreak');
+      if (!state.tiebreak && state.pts.RED === 3 && state.pts.GREEN === 3) {
+        statusParts.push(state.goldenPoint ? '40–40 · Næste bold afgør' : 'Lige (40–40)');
+      }
+      document.getElementById('statusText').textContent = statusParts.join(' · ');
+
+      document.getElementById('undoBtn').disabled = history.length === 0;
+    }
+
+    function flashPanel(team) {
+      const panel = document.getElementById(team === 'RED' ? 'panelRED' : 'panelGREEN');
+      panel.classList.add('voice-flash');
+      setTimeout(() => panel.classList.remove('voice-flash'), 250);
+    }
+
+    function detectTeam(clean) {
+      const hasRed = /\b(rød|rod|rødt)\b/.test(clean);
+      const hasGreen = /\b(grøn|gron|grønt)\b/.test(clean);
+      if (hasRed && !hasGreen) return 'RED';
+      if (hasGreen && !hasRed) return 'GREEN';
+      return null;
+    }
+
+    function commitVoiceTeam(team, clean) {
+      const now = Date.now();
+      if (now - lastTeamPointTime[team] < SAME_TEAM_COOLDOWN_MS) {
+        const secLeft = Math.ceil((SAME_TEAM_COOLDOWN_MS - (now - lastTeamPointTime[team])) / 1000);
+        document.getElementById('heardText').textContent = `Hørte: "${clean}" (${secLeft}s spærre)`;
+        return false;
+      }
+
+      lastTeamPointTime[team] = now;
+      document.getElementById('heardText').textContent = `Hørte: "${clean}" → ${team === 'RED' ? 'Rød' : 'Grøn'}`;
+      flashPanel(team);
+      awardPoint(team);
+      return true;
+    }
+
+    function processTranscript(text, isFinal) {
+      const clean = text.toLowerCase().trim();
+      const team = detectTeam(clean);
+      if (!team) return false;
+
+      clearTimeout(settleTimer);
+      pendingPhrase = clean;
+
+      if (isFinal) {
+        pendingPhrase = '';
+        return commitVoiceTeam(team, clean);
+      }
+
+      settleTimer = setTimeout(() => {
+        if (pendingPhrase === clean) {
+          pendingPhrase = '';
+          commitVoiceTeam(team, clean);
+        }
+      }, SETTLE_MS);
+
+      return true;
+    }
+
+    function setMicUi(stateName) {
+      const btn = document.getElementById('micBtn');
+      btn.classList.remove('listening', 'active');
+      if (stateName === 'listening') {
+        btn.textContent = 'Mikrofon: Lytter...';
+        btn.classList.add('listening');
+      } else if (stateName === 'unsupported') {
+        btn.textContent = 'Mikrofon: Ikke understøttet';
+        btn.disabled = true;
+      } else {
+        btn.textContent = 'Mikrofon: Fra';
+      }
+    }
+
+    function setupRecognition() {
+      if (!SpeechRecognition) {
+        setMicUi('unsupported');
+        return null;
+      }
+      const rec = new SpeechRecognition();
+      rec.lang = 'da-DK';
+      rec.continuous = true;
+      rec.interimResults = true;
+      rec.maxAlternatives = 3;
+
+      rec.onstart = () => {
+        setMicUi('listening');
+      };
+
+      rec.onresult = (event) => {
+        for (let i = event.resultIndex; i < event.results.length; i++) {
+          const res = event.results[i];
+          for (let j = 0; j < res.length; j++) {
+            if (processTranscript(res[j].transcript, res.isFinal)) break;
+          }
+        }
+      };
+
+      rec.onerror = (event) => {
+        if (event.error === 'not-allowed' || event.error === 'service-not-allowed') {
+          voiceEnabled = false;
+          document.getElementById('heardText').textContent = 'Mikrofon-adgang blokeret';
+          setMicUi('off');
+        }
+      };
+
+      rec.onend = () => {
+        if (voiceEnabled && document.visibilityState === 'visible') {
+          clearTimeout(restartTimer);
+          restartTimer = setTimeout(() => {
+            try {
+              rec.start();
+            } catch (_) {}
+          }, 250);
+        } else {
+          setMicUi('off');
+        }
+      };
+
+      return rec;
+    }
+
+    function startVoice() {
+      if (!recognition) recognition = setupRecognition();
+      if (!recognition) return;
+      voiceEnabled = true;
+      clearTimeout(restartTimer);
+      try {
+        recognition.start();
+        setMicUi('listening');
+      } catch (_) {}
+    }
+
+    function stopVoice() {
+      voiceEnabled = false;
+      clearTimeout(restartTimer);
+      clearTimeout(settleTimer);
+      if (recognition) {
+        try {
+          recognition.stop();
+        } catch (_) {}
+      }
+      setMicUi('off');
+    }
+
+    function toggleVoice() {
+      if (voiceEnabled) {
+        stopVoice();
+      } else {
+        startVoice();
+      }
+    }
+
+    function startSilentKeepAlive() {
+      try {
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        if (!AudioCtx) return;
+        if (!silentAudioCtx) {
+          silentAudioCtx = new AudioCtx();
+          const osc = silentAudioCtx.createOscillator();
+          const gain = silentAudioCtx.createGain();
+          osc.type = 'sine';
+          osc.frequency.value = 20;
+          gain.gain.value = 0.0001;
+          osc.connect(gain);
+          gain.connect(silentAudioCtx.destination);
+          osc.start();
+          silentOsc = osc;
+        }
+        if (silentAudioCtx.state === 'suspended') {
+          silentAudioCtx.resume().catch(() => {});
+        }
+      } catch (_) {}
+    }
+
+    function stopSilentKeepAlive() {
+      try {
+        if (silentAudioCtx && silentAudioCtx.state === 'running') {
+          silentAudioCtx.suspend().catch(() => {});
+        }
+      } catch (_) {}
+    }
+
+    function updateWakeLockBadge(active) {
+      const btn = document.getElementById('wakeLockBtn');
+      if (active) {
+        btn.textContent = 'Skærm: Vågen';
+        btn.classList.add('active');
+      } else {
+        btn.textContent = 'Skærm: Auto';
+        btn.classList.remove('active');
+      }
+    }
+
+    async function requestWakeLock() {
+      wakeLockDesired = true;
+      startSilentKeepAlive();
+      if (!('wakeLock' in navigator)) {
+        updateWakeLockBadge(Boolean(silentAudioCtx && silentAudioCtx.state === 'running'));
+        return;
+      }
+      try {
+        if (wakeLock && !wakeLock.released) {
+          updateWakeLockBadge(true);
+          return;
+        }
+        wakeLock = await navigator.wakeLock.request('screen');
+        updateWakeLockBadge(true);
+        wakeLock.addEventListener('release', () => {
+          updateWakeLockBadge(false);
+        });
+      } catch (_) {
+        updateWakeLockBadge(false);
+      }
+    }
+
+    function releaseWakeLock() {
+      wakeLockDesired = false;
+      stopSilentKeepAlive();
+      if (wakeLock && !wakeLock.released) {
+        wakeLock.release().catch(() => {});
+      }
+      wakeLock = null;
+      updateWakeLockBadge(false);
+    }
+
+    function toggleWakeLock() {
+      if (wakeLockDesired) {
+        releaseWakeLock();
+      } else {
+        requestWakeLock();
+      }
+    }
+
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible') {
+        if (wakeLockDesired) {
+          requestWakeLock();
+        }
+        if (voiceEnabled && recognition) {
+          try { recognition.start(); } catch (_) {}
+        }
+      } else {
+        clearTimeout(restartTimer);
+        clearTimeout(settleTimer);
+      }
+    });
+
+    document.addEventListener('pointerdown', () => {
+      if (wakeLockDesired) {
+        startSilentKeepAlive();
+        if (!wakeLock || wakeLock.released) {
+          requestWakeLock();
+        }
+      }
+    }, { once: false });
+
+    document.getElementById('undoBtn').onclick = undo;
+    document.getElementById('resetBtn').onclick = resetMatch;
+
+    render();
+    requestWakeLock();
+    startVoice();
+  </script>
+</body>
+</html>

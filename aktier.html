@@ -1,0 +1,342 @@
+<!DOCTYPE html>
+<html lang="da">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+
+  <!-- Gør det muligt at køre som app på hjemmeskærmen -->
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="Mine Aktier" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="theme-color" content="#0f172a" />
+
+  <title>Mine Aktier</title>
+
+  <style>
+    :root {
+      --bg: #0f172a;
+      --card: #1e293b;
+      --border: #334155;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --accent: #38bdf8;
+      --up: #22c55e;
+      --down: #f43f5e;
+    }
+
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    }
+
+    body {
+      margin: 0;
+      background-color: var(--bg);
+      color: var(--text);
+      padding: calc(env(safe-area-inset-top) + 20px) 16px calc(env(safe-area-inset-bottom) + 24px);
+      display: flex;
+      justify-content: center;
+      min-height: 100vh;
+    }
+
+    .app {
+      width: 100%;
+      max-width: 480px;
+      display: flex;
+      flex-direction: column;
+    }
+
+    header {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      margin-bottom: 20px;
+    }
+
+    h1 {
+      font-size: 1.6rem;
+      margin: 0;
+      letter-spacing: -0.5px;
+    }
+
+    .updated {
+      font-size: 0.8rem;
+      color: var(--muted);
+    }
+
+    .refresh-btn {
+      width: 100%;
+      background: var(--accent);
+      color: #0f172a;
+      border: none;
+      border-radius: 14px;
+      padding: 16px;
+      font-size: 1.05rem;
+      font-weight: 700;
+      cursor: pointer;
+      margin-bottom: 20px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      transition: transform 0.1s, opacity 0.2s;
+    }
+
+    .refresh-btn:active {
+      transform: scale(0.98);
+    }
+
+    .refresh-btn:disabled {
+      opacity: 0.6;
+      cursor: wait;
+    }
+
+    .spinner {
+      width: 18px;
+      height: 18px;
+      border: 3px solid rgba(15, 23, 42, 0.25);
+      border-top-color: #0f172a;
+      border-radius: 50%;
+      animation: spin 0.8s linear infinite;
+      display: none;
+    }
+
+    .refresh-btn.loading .spinner {
+      display: inline-block;
+    }
+
+    @keyframes spin {
+      to { transform: rotate(360deg); }
+    }
+
+    .cards {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 18px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    .stock-info h2 {
+      margin: 0 0 4px 0;
+      font-size: 1.15rem;
+      font-weight: 600;
+    }
+
+    .ticker {
+      font-size: 0.8rem;
+      color: var(--muted);
+      letter-spacing: 0.5px;
+    }
+
+    .price-info {
+      text-align: right;
+    }
+
+    .price {
+      font-size: 1.35rem;
+      font-weight: 700;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .change {
+      font-size: 0.85rem;
+      font-weight: 600;
+      margin-top: 4px;
+      display: inline-block;
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .change.up {
+      color: var(--up);
+      background: rgba(34, 197, 94, 0.15);
+    }
+
+    .change.down {
+      color: var(--down);
+      background: rgba(244, 63, 94, 0.15);
+    }
+
+    .change.neutral {
+      color: var(--muted);
+      background: rgba(148, 163, 184, 0.15);
+    }
+
+    .error-box {
+      background: rgba(244, 63, 94, 0.15);
+      border: 1px solid var(--down);
+      color: #fecdd3;
+      padding: 12px 14px;
+      border-radius: 12px;
+      font-size: 0.9rem;
+      margin-bottom: 16px;
+      display: none;
+    }
+
+    footer {
+      margin-top: 24px;
+      text-align: center;
+      font-size: 0.78rem;
+      color: var(--muted);
+      line-height: 1.5;
+    }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <header>
+      <h1>Aktiekurser</h1>
+      <span class="updated" id="updated">Ikke hentet endnu</span>
+    </header>
+
+    <button class="refresh-btn" id="refreshBtn" onclick="fetchAllStocks()">
+      <span class="spinner"></span>
+      <span id="btnText">Hent aktuelle kurser</span>
+    </button>
+
+    <div class="error-box" id="errorBox"></div>
+
+    <div class="cards" id="cards"></div>
+
+    <footer>
+      Kurser i DKK fra Nasdaq Copenhagen via Yahoo Finance (ca. 15 min. forsinkelse).
+    </footer>
+  </div>
+
+  <script>
+    const STOCKS = [
+      { name: 'Novo Nordisk B', symbol: 'NOVO-B.CO' },
+      { name: 'Danske Bank',    symbol: 'DANSKE.CO' },
+      { name: 'Jyske Bank',     symbol: 'JYSK.CO' }
+    ];
+
+    const STORAGE_KEY = 'aktiekurser_cache_v1';
+    const cardsEl = document.getElementById('cards');
+    const updatedEl = document.getElementById('updated');
+    const refreshBtn = document.getElementById('refreshBtn');
+    const btnText = document.getElementById('btnText');
+    const errorBox = document.getElementById('errorBox');
+
+    // Hent en enkelt aktie via Yahoo Finance + CORS-proxy
+    async function fetchSingleStock(symbol) {
+      const yahooUrl = `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(symbol)}?interval=1d&range=1d`;
+      const proxyUrl = `https://corsproxy.io/?url=${encodeURIComponent(yahooUrl)}`;
+
+      const res = await fetch(proxyUrl, { cache: 'no-store' });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+
+      const data = await res.json();
+      const meta = data?.chart?.result?.[0]?.meta;
+      if (!meta || typeof meta.regularMarketPrice !== 'number') {
+        throw new Error('Ugyldigt svar fra datakilde');
+      }
+
+      const price = meta.regularMarketPrice;
+      const prevClose = meta.chartPreviousClose || meta.previousClose || price;
+      const diff = price - prevClose;
+      const pct = prevClose ? (diff / prevClose) * 100 : 0;
+
+      return {
+        symbol,
+        price,
+        diff,
+        pct,
+        currency: meta.currency || 'DKK'
+      };
+    }
+
+    function formatNumber(num) {
+      return num.toLocaleString('da-DK', {
+        minimumFractionDigits: 2,
+        maximumFractionDigits: 2
+      });
+    }
+
+    function render(cache) {
+      cardsEl.innerHTML = '';
+
+      STOCKS.forEach(stock => {
+        const quote = cache?.quotes?.[stock.symbol];
+        const card = document.createElement('div');
+        card.className = 'card';
+
+        let priceHtml = '—';
+        let changeHtml = '<span class="change neutral">Tryk på knappen</span>';
+
+        if (quote) {
+          priceHtml = `${formatNumber(quote.price)} <small style="font-size:0.75rem;color:var(--muted)">${quote.currency}</small>`;
+          const sign = quote.diff > 0 ? '+' : '';
+          const cls = quote.diff > 0.001 ? 'up' : (quote.diff < -0.001 ? 'down' : 'neutral');
+          changeHtml = `<span class="change ${cls}">${sign}${formatNumber(quote.diff)} (${sign}${formatNumber(quote.pct)}%)</span>`;
+        }
+
+        card.innerHTML = `
+          <div class="stock-info">
+            <h2>${stock.name}</h2>
+            <div class="ticker">${stock.symbol}</div>
+          </div>
+          <div class="price-info">
+            <div class="price">${priceHtml}</div>
+            ${changeHtml}
+          </div>
+        `;
+
+        cardsEl.appendChild(card);
+      });
+
+      if (cache?.timestamp) {
+        const d = new Date(cache.timestamp);
+        updatedEl.textContent = 'Opdateret ' + d.toLocaleTimeString('da-DK', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+      }
+    }
+
+    async function fetchAllStocks() {
+      refreshBtn.disabled = true;
+      refreshBtn.classList.add('loading');
+      btnText.textContent = 'Henter kurser...';
+      errorBox.style.display = 'none';
+
+      try {
+        const results = await Promise.all(
+          STOCKS.map(s => fetchSingleStock(s.symbol))
+        );
+
+        const quotes = {};
+        results.forEach(r => { quotes[r.symbol] = r; });
+
+        const cache = {
+          timestamp: Date.now(),
+          quotes
+        };
+
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(cache));
+        render(cache);
+      } catch (err) {
+        errorBox.textContent = 'Kunne ikke hente kurser lige nu. Tjek din internetforbindelse eller prøv igen om et øjeblik.';
+        errorBox.style.display = 'block';
+        console.error(err);
+      } finally {
+        refreshBtn.disabled = false;
+        refreshBtn.classList.remove('loading');
+        btnText.textContent = 'Opdater aktiekurser';
+      }
+    }
+
+    // Vis senest gemte kurser ved åbning (henter først nyt, når du trykker på knappen)
+    const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || 'null');
+    render(saved);
+  </script>
+</body>
+</html>
