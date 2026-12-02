@@ -55,10 +55,22 @@
       margin-bottom: 20px;
     }
 
+    .title-wrap {
+      display: flex;
+      align-items: baseline;
+      gap: 8px;
+    }
+
     h1 {
       font-size: 1.6rem;
       margin: 0;
       letter-spacing: -0.5px;
+    }
+
+    .version {
+      font-size: 0.78rem;
+      color: var(--muted);
+      font-weight: 600;
     }
 
     .updated {
@@ -197,7 +209,10 @@
 <body>
   <div class="app">
     <header>
-      <h1>Aktiekurser</h1>
+      <div class="title-wrap">
+        <h1>Aktiekurser</h1>
+        <span class="version">v1.0.3</span>
+      </div>
       <span class="updated" id="updated">Ikke hentet endnu</span>
     </header>
 
