@@ -211,7 +211,7 @@
     <header>
       <div class="title-wrap">
         <h1>Aktiekurser</h1>
-        <span class="version">v1.0.3</span>
+        <span class="version">v1.0.4</span>
       </div>
       <span class="updated" id="updated">Ikke hentet endnu</span>
     </header>
@@ -237,6 +237,12 @@
       { name: 'Jyske Bank',     symbol: 'JYSK.CO' }
     ];
 
+    const PROXIES = [
+      url => `https://api.allorigins.win/raw?url=${encodeURIComponent(url)}`,
+      url => `https://api.codetabs.com/v1/proxy?quest=${encodeURIComponent(url)}`,
+      url => `https://corsproxy.io/?url=${encodeURIComponent(url)}`
+    ];
+
     const STORAGE_KEY = 'aktiekurser_cache_v1';
     const cardsEl = document.getElementById('cards');
     const updatedEl = document.getElementById('updated');
@@ -244,18 +250,10 @@
     const btnText = document.getElementById('btnText');
     const errorBox = document.getElementById('errorBox');
 
-    // Hent en enkelt aktie via Yahoo Finance + CORS-proxy
-    async function fetchSingleStock(symbol) {
-      const yahooUrl = `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(symbol)}?interval=1d&range=1d`;
-      const proxyUrl = `https://corsproxy.io/?url=${encodeURIComponent(yahooUrl)}`;
-
-      const res = await fetch(proxyUrl, { cache: 'no-store' });
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-
-      const data = await res.json();
+    function parseYahooChart(data, symbol) {
       const meta = data?.chart?.result?.[0]?.meta;
       if (!meta || typeof meta.regularMarketPrice !== 'number') {
-        throw new Error('Ugyldigt svar fra datakilde');
+        throw new Error(`Ugyldigt svar for ${symbol}`);
       }
 
       const price = meta.regularMarketPrice;
@@ -270,6 +268,25 @@
         pct,
         currency: meta.currency || 'DKK'
       };
+    }
+
+    // Hent en enkelt aktie via Yahoo Finance + fallback CORS-proxies
+    async function fetchSingleStock(symbol) {
+      const yahooUrl = `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(symbol)}?interval=1d&range=1d`;
+      let lastErr = new Error('Ingen proxy svarede');
+
+      for (const makeProxyUrl of PROXIES) {
+        try {
+          const res = await fetch(makeProxyUrl(yahooUrl), { cache: 'no-store' });
+          if (!res.ok) throw new Error(`HTTP ${res.status}`);
+          const data = await res.json();
+          return parseYahooChart(data, symbol);
+        } catch (err) {
+          lastErr = err;
+        }
+      }
+
+      throw lastErr;
     }
 
     function formatNumber(num) {
@@ -339,7 +356,7 @@
         localStorage.setItem(STORAGE_KEY, JSON.stringify(cache));
         render(cache);
       } catch (err) {
-        errorBox.textContent = 'Kunne ikke hente kurser lige nu. Tjek din internetforbindelse eller prøv igen om et øjeblik.';
+        errorBox.textContent = `Kunne ikke hente kurser lige nu (${err?.message || 'ukendt fejl'}). Tjek din internetforbindelse eller prøv igen om et øjeblik.`;
         errorBox.style.display = 'block';
         console.error(err);
       } finally {
