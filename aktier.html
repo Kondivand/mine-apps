@@ -88,7 +88,7 @@
       font-size: 1.05rem;
       font-weight: 700;
       cursor: pointer;
-      margin-bottom: 20px;
+      margin-bottom: 16px;
       display: flex;
       align-items: center;
       justify-content: center;
@@ -197,8 +197,55 @@
       display: none;
     }
 
+    .key-box {
+      margin-top: 18px;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 14px;
+    }
+
+    .key-label {
+      display: block;
+      font-size: 0.82rem;
+      color: var(--muted);
+      margin-bottom: 8px;
+    }
+
+    .key-row {
+      display: flex;
+      gap: 8px;
+    }
+
+    .key-input {
+      flex: 1;
+      background: var(--bg);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 10px 12px;
+      font-size: 0.9rem;
+    }
+
+    .save-btn {
+      background: #334155;
+      color: var(--text);
+      border: none;
+      border-radius: 10px;
+      padding: 10px 14px;
+      font-size: 0.88rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    .key-status {
+      margin-top: 8px;
+      font-size: 0.78rem;
+      color: var(--muted);
+    }
+
     footer {
-      margin-top: 24px;
+      margin-top: 20px;
       text-align: center;
       font-size: 0.78rem;
       color: var(--muted);
@@ -211,7 +258,7 @@
     <header>
       <div class="title-wrap">
         <h1>Aktiekurser</h1>
-        <span class="version">v1.0.5</span>
+        <span class="version">v1.0.6</span>
       </div>
       <span class="updated" id="updated">Ikke hentet endnu</span>
     </header>
@@ -225,8 +272,17 @@
 
     <div class="cards" id="cards"></div>
 
+    <div class="key-box">
+      <label class="key-label" for="apiKeyInput">Finnhub API-nøgle (gemmes lokalt på enheden)</label>
+      <div class="key-row">
+        <input class="key-input" id="apiKeyInput" type="password" placeholder="Indsæt din Finnhub API-nøgle" autocomplete="off" />
+        <button class="save-btn" type="button" onclick="saveApiKey()">Gem nøgle</button>
+      </div>
+      <div class="key-status" id="keyStatus">Ingen API-nøgle gemt endnu.</div>
+    </div>
+
     <footer>
-      Kurser i DKK fra Nasdaq Copenhagen via Yahoo Finance (ca. 15 min. forsinkelse).
+      Kurser via Finnhub API med nøgle gemt lokalt i browseren.
     </footer>
   </div>
 
@@ -237,63 +293,64 @@
       { name: 'Jyske Bank',     symbol: 'JYSK.CO' }
     ];
 
-    const YAHOO_HOSTS = [
-      'https://query1.finance.yahoo.com',
-      'https://query2.finance.yahoo.com'
-    ];
-
-    const PROXIES = [
-      url => `https://api.allorigins.win/raw?url=${encodeURIComponent(url)}`,
-      url => `https://api.codetabs.com/v1/proxy?quest=${encodeURIComponent(url)}`,
-      url => `https://corsproxy.io/?url=${encodeURIComponent(url)}`
-    ];
-
     const STORAGE_KEY = 'aktiekurser_cache_v1';
+    const API_KEY_STORAGE = 'aktiekurser_finnhub_key_v1';
+
     const cardsEl = document.getElementById('cards');
     const updatedEl = document.getElementById('updated');
     const refreshBtn = document.getElementById('refreshBtn');
     const btnText = document.getElementById('btnText');
     const errorBox = document.getElementById('errorBox');
+    const apiKeyInput = document.getElementById('apiKeyInput');
+    const keyStatus = document.getElementById('keyStatus');
 
-    function parseYahooChart(data, symbol) {
-      const meta = data?.chart?.result?.[0]?.meta;
-      if (!meta || typeof meta.regularMarketPrice !== 'number') {
-        throw new Error(`Ugyldigt svar for ${symbol}`);
+    function getApiKey() {
+      return (localStorage.getItem(API_KEY_STORAGE) || '').trim();
+    }
+
+    function updateKeyUi() {
+      const key = getApiKey();
+      apiKeyInput.value = key;
+      keyStatus.textContent = key
+        ? 'API-nøgle gemt lokalt på denne enhed.'
+        : 'Ingen API-nøgle gemt endnu.';
+    }
+
+    function saveApiKey() {
+      const cleaned = (apiKeyInput.value || '').trim();
+      if (!cleaned) {
+        localStorage.removeItem(API_KEY_STORAGE);
+        updateKeyUi();
+        return;
+      }
+      localStorage.setItem(API_KEY_STORAGE, cleaned);
+      updateKeyUi();
+    }
+
+    async function fetchSingleStock(symbol, apiKey) {
+      const url = `https://finnhub.io/api/v1/quote?symbol=${encodeURIComponent(symbol)}&token=${encodeURIComponent(apiKey)}`;
+      const res = await fetch(url, { cache: 'no-store' });
+      if (!res.ok) {
+        throw new Error(`${symbol}: HTTP ${res.status}`);
       }
 
-      const price = meta.regularMarketPrice;
-      const prevClose = meta.chartPreviousClose || meta.previousClose || price;
-      const diff = price - prevClose;
-      const pct = prevClose ? (diff / prevClose) * 100 : 0;
+      const data = await res.json();
+      if (!data || typeof data.c !== 'number' || data.c === 0) {
+        throw new Error(`${symbol}: ingen kursdata i svar`);
+      }
+
+      const price = data.c;
+      const prevClose = typeof data.pc === 'number' && data.pc > 0 ? data.pc : price;
+      const diff = typeof data.d === 'number' ? data.d : (price - prevClose);
+      const pct = typeof data.dp === 'number' ? data.dp : (prevClose ? (diff / prevClose) * 100 : 0);
 
       return {
         symbol,
         price,
         diff,
         pct,
-        currency: meta.currency || 'DKK'
+        currency: 'DKK'
       };
-    }
-
-    async function fetchSingleStock(symbol) {
-      let lastErr = new Error('Ingen proxy svarede');
-
-      for (const host of YAHOO_HOSTS) {
-        const yahooUrl = `${host}/v8/finance/chart/${encodeURIComponent(symbol)}?interval=1d&range=1d`;
-
-        for (const makeProxyUrl of PROXIES) {
-          try {
-            const res = await fetch(makeProxyUrl(yahooUrl), { cache: 'no-store' });
-            if (!res.ok) throw new Error(`HTTP ${res.status}`);
-            const data = await res.json();
-            return parseYahooChart(data, symbol);
-          } catch (err) {
-            lastErr = err;
-          }
-        }
-      }
-
-      throw lastErr;
     }
 
     function formatNumber(num) {
@@ -342,6 +399,13 @@
     }
 
     async function fetchAllStocks() {
+      const apiKey = getApiKey();
+      if (!apiKey) {
+        errorBox.textContent = 'Indsæt og gem først din Finnhub API-nøgle nederst på siden.';
+        errorBox.style.display = 'block';
+        return;
+      }
+
       refreshBtn.disabled = true;
       refreshBtn.classList.add('loading');
       btnText.textContent = 'Henter kurser...';
@@ -349,7 +413,7 @@
 
       try {
         const results = await Promise.all(
-          STOCKS.map(s => fetchSingleStock(s.symbol))
+          STOCKS.map(s => fetchSingleStock(s.symbol, apiKey))
         );
 
         const quotes = {};
@@ -363,7 +427,7 @@
         localStorage.setItem(STORAGE_KEY, JSON.stringify(cache));
         render(cache);
       } catch (err) {
-        errorBox.textContent = `Kunne ikke hente kurser lige nu (${err?.message || 'ukendt fejl'}). Offentlige proxies eller Yahoo Finance kan kræve nøgle/proxy-adgang.`;
+        errorBox.textContent = `Kunne ikke hente kurser (${err?.message || 'ukendt fejl'}).`;
         errorBox.style.display = 'block';
         console.error(err);
       } finally {
@@ -373,6 +437,7 @@
       }
     }
 
+    updateKeyUi();
     const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || 'null');
     render(saved);
   </script>
