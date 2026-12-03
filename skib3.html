@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>Søværnet: Østersø-patrulje — v1.1.0</title>
+  <title>Søværnet: Østersø-patrulje — v1.2.0</title>
   <style>
     :root {
       --bg-dark: #06182c;
@@ -292,6 +292,7 @@
         <div class="hud-item" id="hudModeWrap" style="display:none;"><span>Tilstand:</span><strong id="hudMode">Mobil</strong></div>
       </div>
       <div class="hud-controls">
+        <button class="btn-small" id="modeBtn" type="button">Tilstand: Auto</button>
         <button class="btn-small" id="soundBtn" type="button">Lyd: Til</button>
         <button class="btn-small" id="pauseBtn" type="button">Pause (P)</button>
         <button class="btn-small" id="menuBtn" type="button">Skift skib</button>
@@ -302,10 +303,10 @@
       <canvas id="gameCanvas" width="980" height="540"></canvas>
 
       <div class="overlay" id="menuOverlay">
-        <span class="version-tag">v1.1.0 — Mobil & PC Edition</span>
+        <span class="version-tag">v1.2.0 — Forbedret Mobil- &amp; PC-styring</span>
         <h1 id="overlayTitle">Østersø-patrulje</h1>
         <p id="overlayDesc">
-          Sejl fra venstre mod højre, få helikopterstøtte efter 15 sek. og støtteskib efter 30 sek. På telefon skyder skibet selv, og du trækker skærmen op/ned med fingeren mens skibet bliver på plads.
+          Sejl fra venstre mod højre, få helikopterstøtte efter 15 sek. og støtteskib efter 30 sek. På mobil følger skibet din finger glidende og skyder automatisk mod mål foran dig.
         </p>
 
         <div class="ship-picker">
@@ -349,7 +350,7 @@
     </div>
     <div class="legend" id="mobileLegend" style="display:none;">
       <div>
-        <strong>Mobiltilstand:</strong> Skibet skyder selv • Træk fingeren op/ned for at rykke skærmen mens skibet bliver på plads.
+        <strong>Mobiltilstand:</strong> Træk fingeren for at styre skibet • Missiler og torpedoer affyres automatisk mod mål i sigte.
       </div>
       <div>
         Slava/Udaloy = <strong>120</strong> • Ubåd = <strong>50</strong> • Korvet = <strong>30</strong> • Patrulje = <strong>15</strong>
@@ -377,6 +378,7 @@
     const overlayTitle = document.getElementById('overlayTitle');
     const overlayDesc = document.getElementById('overlayDesc');
     const startBtn = document.getElementById('startBtn');
+    const modeBtn = document.getElementById('modeBtn');
     const soundBtn = document.getElementById('soundBtn');
     const pauseBtn = document.getElementById('pauseBtn');
     const menuBtn = document.getElementById('menuBtn');
@@ -474,6 +476,7 @@
       return Boolean(isMobileUA || (coarsePointer && narrowViewport) || (hasTouch && narrowViewport));
     }
 
+    let modeOverride = 'auto'; // 'auto' | 'mobile' | 'pc'
     let isPhoneMode = detectPhoneDevice();
     let selectedShipId = 'huitfeldt';
     let soundEnabled = true;
@@ -488,11 +491,11 @@
       torpedo: false
     };
 
-    const touchPan = {
+    const touchSteer = {
       active: false,
       touchId: null,
-      lastClientX: 0,
-      lastClientY: 0
+      targetX: null,
+      targetY: null
     };
 
     const state = {
@@ -503,8 +506,6 @@
       wave: 1,
       lives: 3,
       seaScroll: 0,
-      cameraOffsetX: 0,
-      cameraOffsetY: 0,
       waveTotalToSpawn: 10,
       waveSpawned: 0,
       heavyPendingCount: 0,
@@ -563,9 +564,22 @@
 
     hudHigh.textContent = state.highScore;
 
+    function resolvePhoneMode() {
+      if (modeOverride === 'mobile') return true;
+      if (modeOverride === 'pc') return false;
+      return detectPhoneDevice();
+    }
+
     function refreshDeviceUI() {
+      isPhoneMode = resolvePhoneMode();
       hudModeWrap.style.display = isPhoneMode ? 'inline-flex' : 'none';
       hudMode.textContent = isPhoneMode ? 'Mobil (Auto-skud)' : 'PC';
+      modeBtn.textContent =
+        modeOverride === 'auto'
+          ? `Tilstand: Auto (${isPhoneMode ? 'Mobil' : 'PC'})`
+          : modeOverride === 'mobile'
+            ? 'Tilstand: Mobil'
+            : 'Tilstand: PC';
       desktopLegend.style.display = isPhoneMode ? 'none' : 'flex';
       mobileLegend.style.display = isPhoneMode ? 'flex' : 'none';
     }
@@ -1271,18 +1285,18 @@
     }
 
     function startNewGame() {
-      isPhoneMode = detectPhoneDevice();
+      refreshDeviceUI();
       const cfg = SHIP_CONFIGS[selectedShipId];
       state.score = 0;
       state.lives = cfg.lives;
       state.wellDoneTimer = 0;
       state.islandSpawnTimer = 2.2;
-      state.cameraOffsetX = 0;
-      state.cameraOffsetY = 0;
       state.hitShipNamesEver.clear();
 
-      touchPan.active = false;
-      touchPan.touchId = null;
+      touchSteer.active = false;
+      touchSteer.touchId = null;
+      touchSteer.targetX = null;
+      touchSteer.targetY = null;
 
       state.helicopter.active = false;
       state.helicopter.cooldownTimer = 0;
@@ -1429,6 +1443,21 @@
       });
 
       state.waveSpawned++;
+    }
+
+    function hasTargetAhead() {
+      const p = state.player;
+      for (const enemy of state.enemies) {
+        if (enemy.x > p.x + 20 && enemy.x < canvas.width + 20) {
+          return true;
+        }
+      }
+      for (const isl of state.islands) {
+        if (isl.hasLauncher && isl.launcherAlive && isl.x > p.x + 20 && isl.x < canvas.width) {
+          return true;
+        }
+      }
+      return false;
     }
 
     function fireMissile() {
@@ -1646,7 +1675,20 @@
         }
       }
 
-      if (!isPhoneMode) {
+      const minX = p.width / 2 + 16;
+      const maxX = canvas.width * 0.52;
+      const minY = 44;
+      const maxY = canvas.height - 34;
+
+      if (isPhoneMode) {
+        if (touchSteer.active && touchSteer.targetX !== null && touchSteer.targetY !== null) {
+          const clampedX = Math.max(minX, Math.min(maxX, touchSteer.targetX));
+          const clampedY = Math.max(minY, Math.min(maxY, touchSteer.targetY));
+          const blend = Math.min(1, dt * 16);
+          p.x += (clampedX - p.x) * blend;
+          p.y += (clampedY - p.y) * blend;
+        }
+      } else {
         let dx = 0;
         let dy = 0;
         if (keys.left) dx -= 1;
@@ -1663,11 +1705,6 @@
         p.x += dx * p.speed * dt;
         p.y += dy * p.speed * dt;
       }
-
-      const minX = p.width / 2 + 16;
-      const maxX = canvas.width * 0.52;
-      const minY = 44;
-      const maxY = canvas.height - 34;
 
       p.x = Math.max(minX, Math.min(maxX, p.x));
       p.y = Math.max(minY, Math.min(maxY, p.y));
@@ -1689,9 +1726,11 @@
       }
 
       if (isPhoneMode) {
-        fireMissile();
-        if (p.torpedoTimer <= 0) {
-          fireTorpedo();
+        if (hasTargetAhead()) {
+          fireMissile();
+          if (p.torpedoTimer <= 0) {
+            fireTorpedo();
+          }
         }
       } else {
         if (keys.missile) fireMissile();
@@ -1940,6 +1979,25 @@
       }
     }
 
+    function drawTouchGuide() {
+      if (!isPhoneMode || !state.running || !touchSteer.active || touchSteer.targetX === null || touchSteer.targetY === null) {
+        return;
+      }
+
+      ctx.save();
+      ctx.strokeStyle = 'rgba(125, 211, 252, 0.55)';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(touchSteer.targetX, touchSteer.targetY, 18, 0, Math.PI * 2);
+      ctx.stroke();
+
+      ctx.fillStyle = 'rgba(56, 189, 248, 0.25)';
+      ctx.beginPath();
+      ctx.arc(touchSteer.targetX, touchSteer.targetY, 6, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+
     function drawCooldownBars() {
       if (!state.running) return;
       const p = state.player;
@@ -1992,11 +2050,6 @@
       drawSeaBackground();
 
       const p = state.player;
-      const worldShiftX = isPhoneMode ? state.cameraOffsetX : 0;
-      const worldShiftY = isPhoneMode ? state.cameraOffsetY : 0;
-
-      ctx.save();
-      ctx.translate(worldShiftX, worldShiftY);
 
       for (const wk of state.wakes) {
         ctx.save();
@@ -2082,15 +2135,13 @@
         ctx.restore();
       }
 
+      drawPlayerShip(ctx, p.x, p.y, p.width, p.height, selectedShipId, p.invulnTimer > 0);
+      drawBlinkingTorpedoPrompt();
+      drawTouchGuide();
+
       for (const bubble of state.nameBubbles) {
         drawNameBubble(bubble);
       }
-
-      ctx.restore();
-
-      // På mobil bliver spillerens skib på sin plads mens hele banen/skærmen rykker sig
-      drawPlayerShip(ctx, p.x, p.y, p.width, p.height, selectedShipId, p.invulnTimer > 0);
-      drawBlinkingTorpedoPrompt();
 
       drawWellDoneBanner();
       drawCooldownBars();
@@ -2115,39 +2166,42 @@
       drawPlayerShip(prevA, 122, 30, 108, 36, 'absalon', false);
     }
 
+    function clientToCanvasCoords(clientX, clientY) {
+      const rect = canvas.getBoundingClientRect();
+      const scaleX = canvas.width / Math.max(1, rect.width);
+      const scaleY = canvas.height / Math.max(1, rect.height);
+      return {
+        x: (clientX - rect.left) * scaleX,
+        y: (clientY - rect.top) * scaleY
+      };
+    }
+
     canvasWrap.addEventListener('touchstart', e => {
       if (!state.running || state.paused) return;
-      isPhoneMode = true;
+      if (modeOverride === 'auto') {
+        modeOverride = 'mobile';
+      }
       refreshDeviceUI();
 
-      if (!touchPan.active && e.changedTouches.length > 0) {
+      if (!touchSteer.active && e.changedTouches.length > 0) {
         const t = e.changedTouches[0];
-        touchPan.active = true;
-        touchPan.touchId = t.identifier;
-        touchPan.lastClientX = t.clientX;
-        touchPan.lastClientY = t.clientY;
+        const pt = clientToCanvasCoords(t.clientX, t.clientY);
+        touchSteer.active = true;
+        touchSteer.touchId = t.identifier;
+        touchSteer.targetX = pt.x + 28;
+        touchSteer.targetY = pt.y;
         e.preventDefault();
       }
     }, { passive: false });
 
     canvasWrap.addEventListener('touchmove', e => {
-      if (!touchPan.active || !state.running || state.paused) return;
+      if (!touchSteer.active || !state.running || state.paused) return;
       for (let i = 0; i < e.changedTouches.length; i++) {
         const t = e.changedTouches[i];
-        if (t.identifier === touchPan.touchId) {
-          const rect = canvas.getBoundingClientRect();
-          const scaleX = canvas.width / Math.max(1, rect.width);
-          const scaleY = canvas.height / Math.max(1, rect.height);
-
-          const deltaX = (t.clientX - touchPan.lastClientX) * scaleX;
-          const deltaY = (t.clientY - touchPan.lastClientY) * scaleY;
-
-          touchPan.lastClientX = t.clientX;
-          touchPan.lastClientY = t.clientY;
-
-          // Skibet bliver på sin plads, mens hele banen/skærmen rykker med fingeren
-          state.cameraOffsetX = Math.max(-140, Math.min(140, state.cameraOffsetX + deltaX));
-          state.cameraOffsetY = Math.max(-165, Math.min(165, state.cameraOffsetY + deltaY));
+        if (t.identifier === touchSteer.touchId) {
+          const pt = clientToCanvasCoords(t.clientX, t.clientY);
+          touchSteer.targetX = pt.x + 28;
+          touchSteer.targetY = pt.y;
           e.preventDefault();
           break;
         }
@@ -2155,11 +2209,12 @@
     }, { passive: false });
 
     function handleTouchEnd(e) {
-      if (!touchPan.active) return;
+      if (!touchSteer.active) return;
       for (let i = 0; i < e.changedTouches.length; i++) {
-        if (e.changedTouches[i].identifier === touchPan.touchId) {
-          touchPan.active = false;
-          touchPan.touchId = null;
+        if (e.changedTouches[i].identifier === touchSteer.touchId) {
+          touchSteer.active = false;
+          touchSteer.touchId = null;
+          e.preventDefault();
           break;
         }
       }
@@ -2168,11 +2223,14 @@
     canvasWrap.addEventListener('touchend', handleTouchEnd, { passive: false });
     canvasWrap.addEventListener('touchcancel', handleTouchEnd, { passive: false });
 
+    modeBtn.addEventListener('click', () => {
+      if (modeOverride === 'auto') modeOverride = 'mobile';
+      else if (modeOverride === 'mobile') modeOverride = 'pc';
+      else modeOverride = 'auto';
+      refreshDeviceUI();
+    });
+
     window.addEventListener('resize', () => {
-      const detected = detectPhoneDevice();
-      if (detected) {
-        isPhoneMode = true;
-      }
       refreshDeviceUI();
     });
 
