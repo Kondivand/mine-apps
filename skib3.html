@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>Søværnet: Østersø-patrulje — v1.2.0</title>
+  <title>Søværnet: Østersø-patrulje — v1.3.0</title>
   <style>
     :root {
       --bg-dark: #06182c;
@@ -303,10 +303,10 @@
       <canvas id="gameCanvas" width="980" height="540"></canvas>
 
       <div class="overlay" id="menuOverlay">
-        <span class="version-tag">v1.2.0 — Forbedret Mobil- &amp; PC-styring</span>
+        <span class="version-tag">v1.3.0 — Frit udsyn på mobil</span>
         <h1 id="overlayTitle">Østersø-patrulje</h1>
         <p id="overlayDesc">
-          Sejl fra venstre mod højre, få helikopterstøtte efter 15 sek. og støtteskib efter 30 sek. På mobil følger skibet din finger glidende og skyder automatisk mod mål foran dig.
+          Sejl fra venstre mod højre, få helikopterstøtte efter 15 sek. og støtteskib efter 30 sek. På mobil ligger skibet til højre for din finger, så fingeren aldrig dækker for udsynet.
         </p>
 
         <div class="ship-picker">
@@ -350,7 +350,7 @@
     </div>
     <div class="legend" id="mobileLegend" style="display:none;">
       <div>
-        <strong>Mobiltilstand:</strong> Træk fingeren for at styre skibet • Missiler og torpedoer affyres automatisk mod mål i sigte.
+        <strong>Mobiltilstand:</strong> Skibet sejler til højre for din finger så du kan se • Autoskud mod mål i sigte.
       </div>
       <div>
         Slava/Udaloy = <strong>120</strong> • Ubåd = <strong>50</strong> • Korvet = <strong>30</strong> • Patrulje = <strong>15</strong>
@@ -384,6 +384,7 @@
     const menuBtn = document.getElementById('menuBtn');
 
     const HIGH_SCORE_KEY = 'soevaernet_sidescroll_high_v1';
+    const MOBILE_SHIP_OFFSET_X = 115;
 
     const CLASS_ROSTER = {
       sub: {
@@ -476,7 +477,7 @@
       return Boolean(isMobileUA || (coarsePointer && narrowViewport) || (hasTouch && narrowViewport));
     }
 
-    let modeOverride = 'auto'; // 'auto' | 'mobile' | 'pc'
+    let modeOverride = 'auto';
     let isPhoneMode = detectPhoneDevice();
     let selectedShipId = 'huitfeldt';
     let soundEnabled = true;
@@ -494,6 +495,8 @@
     const touchSteer = {
       active: false,
       touchId: null,
+      fingerX: null,
+      fingerY: null,
       targetX: null,
       targetY: null
     };
@@ -1295,6 +1298,8 @@
 
       touchSteer.active = false;
       touchSteer.touchId = null;
+      touchSteer.fingerX = null;
+      touchSteer.fingerY = null;
       touchSteer.targetX = null;
       touchSteer.targetY = null;
 
@@ -1676,7 +1681,7 @@
       }
 
       const minX = p.width / 2 + 16;
-      const maxX = canvas.width * 0.52;
+      const maxX = canvas.width * 0.56;
       const minY = 44;
       const maxY = canvas.height - 34;
 
@@ -1980,7 +1985,7 @@
     }
 
     function drawTouchGuide() {
-      if (!isPhoneMode || !state.running || !touchSteer.active || touchSteer.targetX === null || touchSteer.targetY === null) {
+      if (!isPhoneMode || !state.running || !touchSteer.active || touchSteer.fingerX === null || touchSteer.fingerY === null) {
         return;
       }
 
@@ -1988,12 +1993,12 @@
       ctx.strokeStyle = 'rgba(125, 211, 252, 0.55)';
       ctx.lineWidth = 2;
       ctx.beginPath();
-      ctx.arc(touchSteer.targetX, touchSteer.targetY, 18, 0, Math.PI * 2);
+      ctx.arc(touchSteer.fingerX, touchSteer.fingerY, 18, 0, Math.PI * 2);
       ctx.stroke();
 
       ctx.fillStyle = 'rgba(56, 189, 248, 0.25)';
       ctx.beginPath();
-      ctx.arc(touchSteer.targetX, touchSteer.targetY, 6, 0, Math.PI * 2);
+      ctx.arc(touchSteer.fingerX, touchSteer.fingerY, 6, 0, Math.PI * 2);
       ctx.fill();
       ctx.restore();
     }
@@ -2176,6 +2181,13 @@
       };
     }
 
+    function setTouchTargetsFromPoint(pt) {
+      touchSteer.fingerX = pt.x;
+      touchSteer.fingerY = pt.y;
+      touchSteer.targetX = pt.x + MOBILE_SHIP_OFFSET_X;
+      touchSteer.targetY = pt.y;
+    }
+
     canvasWrap.addEventListener('touchstart', e => {
       if (!state.running || state.paused) return;
       if (modeOverride === 'auto') {
@@ -2188,8 +2200,7 @@
         const pt = clientToCanvasCoords(t.clientX, t.clientY);
         touchSteer.active = true;
         touchSteer.touchId = t.identifier;
-        touchSteer.targetX = pt.x + 28;
-        touchSteer.targetY = pt.y;
+        setTouchTargetsFromPoint(pt);
         e.preventDefault();
       }
     }, { passive: false });
@@ -2200,8 +2211,7 @@
         const t = e.changedTouches[i];
         if (t.identifier === touchSteer.touchId) {
           const pt = clientToCanvasCoords(t.clientX, t.clientY);
-          touchSteer.targetX = pt.x + 28;
-          touchSteer.targetY = pt.y;
+          setTouchTargetsFromPoint(pt);
           e.preventDefault();
           break;
         }
