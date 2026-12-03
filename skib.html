@@ -1,0 +1,1048 @@
+<!DOCTYPE html>
+<html lang="da">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Søværnet vs. Østersøflåden — v1.0.0</title>
+  <style>
+    :root {
+      --bg-dark: #07192c;
+      --panel: #0d2742;
+      --border: #1e4976;
+      --text: #f1f5f9;
+      --muted: #93c5fd;
+      --accent: #38bdf8;
+      --accent-dark: #0284c7;
+      --danger: #f43f5e;
+      --success: #22c55e;
+    }
+
+    * {
+      box-sizing: border-box;
+      user-select: none;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      background: radial-gradient(circle at top, #0f3052 0%, var(--bg-dark) 100%);
+      color: var(--text);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+    }
+
+    .game-shell {
+      width: 100%;
+      max-width: 920px;
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 16px;
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.45);
+    }
+
+    .hud {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 12px;
+      margin-bottom: 12px;
+      padding: 10px 14px;
+      background: rgba(7, 25, 44, 0.75);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+    }
+
+    .hud-group {
+      display: flex;
+      align-items: center;
+      gap: 18px;
+      font-weight: 600;
+      font-size: 0.95rem;
+    }
+
+    .hud-item span {
+      color: var(--muted);
+      font-weight: 500;
+      margin-right: 6px;
+    }
+
+    .hud-controls {
+      display: flex;
+      gap: 8px;
+    }
+
+    .btn-small {
+      background: #163b61;
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 6px 12px;
+      font-size: 0.85rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    .btn-small:hover {
+      background: #1e4f80;
+    }
+
+    .canvas-wrap {
+      position: relative;
+      width: 100%;
+      border-radius: 12px;
+      overflow: hidden;
+      border: 2px solid #235789;
+      background: #0b4f8a;
+    }
+
+    canvas {
+      display: block;
+      width: 100%;
+      height: auto;
+    }
+
+    .overlay {
+      position: absolute;
+      inset: 0;
+      background: rgba(6, 20, 36, 0.86);
+      backdrop-filter: blur(4px);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 24px;
+      text-align: center;
+    }
+
+    .overlay.hidden {
+      display: none;
+    }
+
+    .overlay h1 {
+      margin: 0 0 8px 0;
+      font-size: 2rem;
+      letter-spacing: -0.5px;
+    }
+
+    .version-tag {
+      display: inline-block;
+      font-size: 0.8rem;
+      color: var(--accent);
+      background: rgba(56, 189, 248, 0.14);
+      border: 1px solid rgba(56, 189, 248, 0.35);
+      padding: 2px 10px;
+      border-radius: 999px;
+      margin-bottom: 14px;
+    }
+
+    .overlay p {
+      margin: 0 0 20px 0;
+      color: #cbd5e1;
+      max-width: 560px;
+      line-height: 1.5;
+    }
+
+    .ship-picker {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(220px, 270px));
+      gap: 16px;
+      margin-bottom: 22px;
+    }
+
+    .ship-card {
+      background: #0f2c4a;
+      border: 2px solid #235789;
+      border-radius: 14px;
+      padding: 14px;
+      cursor: pointer;
+      transition: transform 0.12s, border-color 0.15s, background 0.15s;
+      text-align: left;
+    }
+
+    .ship-card:hover {
+      transform: translateY(-2px);
+      border-color: var(--accent);
+    }
+
+    .ship-card.selected {
+      border-color: var(--accent);
+      background: #143b63;
+      box-shadow: 0 0 0 3px rgba(56, 189, 248, 0.25);
+    }
+
+    .ship-card h3 {
+      margin: 8px 0 4px 0;
+      font-size: 1.05rem;
+      color: #fff;
+    }
+
+    .ship-card .ship-role {
+      font-size: 0.8rem;
+      color: var(--accent);
+      font-weight: 600;
+      margin-bottom: 6px;
+    }
+
+    .ship-card .ship-stats {
+      font-size: 0.82rem;
+      color: #cbd5e1;
+      line-height: 1.4;
+    }
+
+    .preview-canvas {
+      width: 100%;
+      height: 54px;
+      background: #0b4f8a;
+      border-radius: 8px;
+      border: 1px solid #1e4976;
+    }
+
+    .start-btn {
+      background: var(--accent);
+      color: #06182c;
+      border: none;
+      border-radius: 12px;
+      padding: 14px 32px;
+      font-size: 1.05rem;
+      font-weight: 800;
+      cursor: pointer;
+      transition: transform 0.1s, background 0.15s;
+    }
+
+    .start-btn:hover {
+      background: #7dd3fc;
+    }
+
+    .start-btn:active {
+      transform: scale(0.98);
+    }
+
+    .legend {
+      margin-top: 12px;
+      display: flex;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 10px;
+      font-size: 0.82rem;
+      color: #cbd5e1;
+    }
+
+    .legend kbd {
+      background: #07192c;
+      border: 1px solid var(--border);
+      border-radius: 5px;
+      padding: 2px 6px;
+      font-size: 0.78rem;
+      color: var(--accent);
+    }
+  </style>
+</head>
+<body>
+  <div class="game-shell">
+    <div class="hud">
+      <div class="hud-group">
+        <div class="hud-item"><span>Skib:</span><strong id="hudShip">Iver Huitfeldt</strong></div>
+        <div class="hud-item"><span>Point:</span><strong id="hudScore">0</strong></div>
+        <div class="hud-item"><span>Rekord:</span><strong id="hudHigh">0</strong></div>
+        <div class="hud-item"><span>Bølge:</span><strong id="hudWave">1</strong></div>
+        <div class="hud-item"><span>Skrog / Liv:</span><strong id="hudLives">3</strong></div>
+      </div>
+      <div class="hud-controls">
+        <button class="btn-small" id="soundBtn" type="button">Lyd: Til</button>
+        <button class="btn-small" id="pauseBtn" type="button">Pause (P)</button>
+        <button class="btn-small" id="menuBtn" type="button">Skift skib</button>
+      </div>
+    </div>
+
+    <div class="canvas-wrap">
+      <canvas id="gameCanvas" width="880" height="580"></canvas>
+
+      <div class="overlay" id="menuOverlay">
+        <span class="version-tag">v1.0.0 — PC Browser Edition</span>
+        <h1 id="overlayTitle">Søværnet i Østersøen</h1>
+        <p id="overlayDesc">
+          Vælg dit danske flådefartøj og forsvar farvandet mod fremrykkende russiske ubåde, missilkorvetter og patruljebåde.
+        </p>
+
+        <div class="ship-picker">
+          <div class="ship-card selected" data-ship="huitfeldt" onclick="selectShip('huitfeldt')">
+            <canvas class="preview-canvas" id="previewHuitfeldt" width="230" height="54"></canvas>
+            <h3>Iver Huitfeldt-klassen</h3>
+            <div class="ship-role">Luftforsvarsfregat</div>
+            <div class="ship-stats">
+              • Høj fart på havet<br />
+              • Hurtig genladning af missil/kanon<br />
+              • 3 liv fra start
+            </div>
+          </div>
+
+          <div class="ship-card" data-ship="absalon" onclick="selectShip('absalon')">
+            <canvas class="preview-canvas" id="previewAbsalon" width="230" height="54"></canvas>
+            <h3>Absalon-klassen</h3>
+            <div class="ship-role">Fleksibelt støtteskib</div>
+            <div class="ship-stats">
+              • Kraftigere pansring (4 liv)<br />
+              • Stabil manøvrering<br />
+              • Bredere skrogprofil
+            </div>
+          </div>
+        </div>
+
+        <button class="start-btn" id="startBtn" type="button">Sæt kurs & start kamp</button>
+      </div>
+    </div>
+
+    <div class="legend">
+      <div>Styring: <kbd>←</kbd> <kbd>→</kbd> eller <kbd>A</kbd> <kbd>D</kbd> &nbsp;|&nbsp; Skyd: <kbd>Mellemrum</kbd> &nbsp;|&nbsp; Pause: <kbd>P</kbd></div>
+      <div>Point: Russisk ubåd = <strong>40</strong> &nbsp;•&nbsp; Korvet = <strong>20</strong> &nbsp;•&nbsp; Patruljebåd = <strong>10</strong></div>
+    </div>
+  </div>
+
+  <script>
+    const canvas = document.getElementById('gameCanvas');
+    const ctx = canvas.getContext('2d');
+
+    const hudShip = document.getElementById('hudShip');
+    const hudScore = document.getElementById('hudScore');
+    const hudHigh = document.getElementById('hudHigh');
+    const hudWave = document.getElementById('hudWave');
+    const hudLives = document.getElementById('hudLives');
+
+    const menuOverlay = document.getElementById('menuOverlay');
+    const overlayTitle = document.getElementById('overlayTitle');
+    const overlayDesc = document.getElementById('overlayDesc');
+    const startBtn = document.getElementById('startBtn');
+    const soundBtn = document.getElementById('soundBtn');
+    const pauseBtn = document.getElementById('pauseBtn');
+    const menuBtn = document.getElementById('menuBtn');
+
+    const HIGH_SCORE_KEY = 'soevaernet_invaders_high_v1';
+
+    const SHIP_CONFIGS = {
+      huitfeldt: {
+        id: 'huitfeldt',
+        name: 'Iver Huitfeldt',
+        width: 78,
+        height: 28,
+        speed: 430,
+        cooldown: 0.30,
+        lives: 3
+      },
+      absalon: {
+        id: 'absalon',
+        name: 'Absalon',
+        width: 88,
+        height: 32,
+        speed: 350,
+        cooldown: 0.38,
+        lives: 4
+      }
+    };
+
+    let selectedShipId = 'huitfeldt';
+    let soundEnabled = true;
+    let audioCtx = null;
+
+    const keys = { left: false, right: false, shoot: false };
+
+    const state = {
+      running: false,
+      paused: false,
+      score: 0,
+      highScore: Number(localStorage.getItem(HIGH_SCORE_KEY) || 0),
+      wave: 1,
+      lives: 3,
+      waveOffset: 0,
+      player: {
+        x: canvas.width / 2,
+        y: canvas.height - 46,
+        width: 78,
+        height: 28,
+        speed: 430,
+        cooldown: 0.30,
+        shootTimer: 0,
+        invulnTimer: 0
+      },
+      bullets: [],
+      enemyBullets: [],
+      enemies: [],
+      islands: [],
+      particles: [],
+      fleetDir: 1,
+      fleetSpeed: 52,
+      enemyShootTimer: 1.2
+    };
+
+    hudHigh.textContent = state.highScore;
+
+    function playTone(freq, duration, type = 'sine', volume = 0.06, slideTo = null) {
+      if (!soundEnabled) return;
+      try {
+        if (!audioCtx) {
+          audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        }
+        if (audioCtx.state === 'suspended') {
+          audioCtx.resume();
+        }
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.type = type;
+        osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
+        if (slideTo) {
+          osc.frequency.exponentialRampToValueAtTime(slideTo, audioCtx.currentTime + duration);
+        }
+        gain.gain.setValueAtTime(volume, audioCtx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.0001, audioCtx.currentTime + duration);
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        osc.start();
+        osc.stop(audioCtx.currentTime + duration);
+      } catch (_) {}
+    }
+
+    function selectShip(shipId) {
+      selectedShipId = shipId;
+      document.querySelectorAll('.ship-card').forEach(card => {
+        card.classList.toggle('selected', card.dataset.ship === shipId);
+      });
+      hudShip.textContent = SHIP_CONFIGS[shipId].name;
+    }
+
+    // Tegn dansk flådefartøj (sideprofil vendt opad mod kampzonen / skrå vinkel)
+    function drawPlayerShip(c, x, y, width, height, shipId, invuln = false) {
+      if (invuln && Math.floor(performance.now() / 90) % 2 === 0) return;
+
+      c.save();
+      c.translate(x, y);
+
+      // Kølvand under skroget
+      c.fillStyle = 'rgba(224, 242, 254, 0.35)';
+      c.beginPath();
+      c.ellipse(0, height * 0.48, width * 0.54, 5, 0, 0, Math.PI * 2);
+      c.fill();
+
+      const halfW = width / 2;
+
+      if (shipId === 'huitfeldt') {
+        // Iver Huitfeldt-klassen: slank fregat med APAR/SMART-L mast og forkanon
+        c.fillStyle = '#64748b';
+        c.beginPath();
+        c.moveTo(-halfW, 4);
+        c.lineTo(-halfW + 8, 12);
+        c.lineTo(halfW - 12, 12);
+        c.lineTo(halfW, 2);
+        c.lineTo(halfW - 18, 2);
+        c.lineTo(-halfW + 4, 2);
+        c.closePath();
+        c.fill();
+
+        // Overbygning
+        c.fillStyle = '#94a3b8';
+        c.fillRect(-halfW + 14, -5, width * 0.52, 7);
+
+        // Karakteristisk radar- og sensormast
+        c.fillStyle = '#cbd5e1';
+        c.fillRect(-6, -15, 7, 10);
+        c.fillRect(10, -12, 5, 7);
+
+        // Radar-top
+        c.fillStyle = '#e2e8f0';
+        c.fillRect(-8, -17, 11, 2.5);
+
+        // 76mm kanon på fordækket (højre side)
+        c.fillStyle = '#475569';
+        c.fillRect(halfW - 22, -2, 7, 4);
+        c.fillRect(halfW - 15, -1, 8, 2);
+      } else {
+        // Absalon-klassen: højere fribord, kraftigere overbygning og langt flex-/helidæk agter
+        c.fillStyle = '#5b6b7c';
+        c.beginPath();
+        c.moveTo(-halfW, 1);
+        c.lineTo(-halfW + 6, 13);
+        c.lineTo(halfW - 10, 13);
+        c.lineTo(halfW, 1);
+        c.closePath();
+        c.fill();
+
+        // Høj midtskibs-overbygning og hangar
+        c.fillStyle = '#94a3b8';
+        c.fillRect(-halfW + 10, -7, width * 0.58, 8);
+
+        // Høj bro og mast
+        c.fillStyle = '#cbd5e1';
+        c.fillRect(2, -16, 11, 9);
+        c.fillStyle = '#e2e8f0';
+        c.fillRect(0, -18, 14, 2.5);
+
+        // 127mm kanon forude
+        c.fillStyle = '#334155';
+        c.fillRect(halfW - 20, -3, 8, 4);
+        c.fillRect(halfW - 12, -2, 9, 2);
+      }
+
+      // Lille Dannebrog-mærke på skroget
+      c.fillStyle = '#dc2626';
+      c.fillRect(-halfW + 16, 4, 8, 5);
+      c.fillStyle = '#ffffff';
+      c.fillRect(-halfW + 18.5, 4, 1.5, 5);
+      c.fillRect(-halfW + 16, 6, 8, 1.3);
+
+      // Kanontårn på toppen der peger opad mod fjenden
+      c.fillStyle = '#e2e8f0';
+      c.fillRect(-2, -19, 4, 7);
+
+      c.restore();
+    }
+
+    function drawEnemy(enemy) {
+      ctx.save();
+      ctx.translate(enemy.x, enemy.y);
+
+      // Let vandkrusning omkring fartøjet
+      ctx.fillStyle = 'rgba(186, 230, 253, 0.22)';
+      ctx.beginPath();
+      ctx.ellipse(0, 10, enemy.width * 0.52, 3.5, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      const hw = enemy.width / 2;
+
+      if (enemy.type === 'sub') {
+        // Russisk ubåd (mørk skrogprofil + tårn + rød stjerne/markering)
+        ctx.fillStyle = '#1e293b';
+        ctx.beginPath();
+        ctx.ellipse(0, 4, hw, 6.5, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Tårn (sail)
+        ctx.fillStyle = '#334155';
+        ctx.fillRect(-7, -6, 14, 8);
+
+        // Periskop / snorkel
+        ctx.fillStyle = '#94a3b8';
+        ctx.fillRect(-1, -11, 2, 5);
+
+        // Rød markering på tårnet
+        ctx.fillStyle = '#ef4444';
+        ctx.fillRect(-3, -3, 4, 3);
+      } else if (enemy.type === 'corvette') {
+        // Russisk missilkorvet
+        ctx.fillStyle = '#475569';
+        ctx.beginPath();
+        ctx.moveTo(-hw, 2);
+        ctx.lineTo(-hw + 6, 10);
+        ctx.lineTo(hw - 6, 10);
+        ctx.lineTo(hw, 2);
+        ctx.closePath();
+        ctx.fill();
+
+        // Overbygning & radar
+        ctx.fillStyle = '#64748b';
+        ctx.fillRect(-hw + 11, -5, enemy.width - 22, 7);
+        ctx.fillStyle = '#cbd5e1';
+        ctx.fillRect(-3, -11, 6, 6);
+
+        // Rød markering
+        ctx.fillStyle = '#ef4444';
+        ctx.fillRect(-2, -9, 4, 2);
+      } else {
+        // Hurtig patrulje-/missilbåd
+        ctx.fillStyle = '#3f4e60';
+        ctx.beginPath();
+        ctx.moveTo(-hw, 3);
+        ctx.lineTo(-hw + 5, 9);
+        ctx.lineTo(hw - 5, 9);
+        ctx.lineTo(hw, 3);
+        ctx.closePath();
+        ctx.fill();
+
+        ctx.fillStyle = '#78889b';
+        ctx.fillRect(-9, -3, 18, 6);
+
+        ctx.fillStyle = '#ef4444';
+        ctx.fillRect(-2, -1, 4, 2);
+      }
+
+      ctx.restore();
+    }
+
+    function createIslands() {
+      const count = 4;
+      const spacing = canvas.width / (count + 1);
+      state.islands = [];
+      for (let i = 1; i <= count; i++) {
+        state.islands.push({
+          x: spacing * i - 36,
+          y: canvas.height - 122,
+          width: 72,
+          height: 24,
+          hp: 6,
+          maxHp: 6
+        });
+      }
+    }
+
+    function createWave(waveNum) {
+      state.enemies = [];
+      const rows = 5;
+      const cols = 9;
+      const startX = 115;
+      const startY = 66;
+      const gapX = 78;
+      const gapY = 44;
+
+      for (let r = 0; r < rows; r++) {
+        let type = 'patrol';
+        let points = 10;
+        let width = 46;
+
+        if (r === 0) {
+          type = 'sub';
+          points = 40;
+          width = 56;
+        } else if (r <= 2) {
+          type = 'corvette';
+          points = 20;
+          width = 52;
+        }
+
+        for (let c = 0; c < cols; c++) {
+          state.enemies.push({
+            x: startX + c * gapX,
+            y: startY + r * gapY,
+            width,
+            height: 22,
+            type,
+            points,
+            alive: true
+          });
+        }
+      }
+
+      state.fleetDir = 1;
+      state.fleetSpeed = 48 + (waveNum - 1) * 14;
+      state.enemyShootTimer = Math.max(0.55, 1.35 - (waveNum - 1) * 0.12);
+    }
+
+    function spawnExplosion(x, y, color = '#f97316', count = 14) {
+      for (let i = 0; i < count; i++) {
+        const angle = (Math.PI * 2 * i) / count + Math.random() * 0.4;
+        const speed = 50 + Math.random() * 140;
+        state.particles.push({
+          x,
+          y,
+          vx: Math.cos(angle) * speed,
+          vy: Math.sin(angle) * speed,
+          life: 0.35 + Math.random() * 0.25,
+          maxLife: 0.6,
+          color
+        });
+      }
+    }
+
+    function updateHud() {
+      hudShip.textContent = SHIP_CONFIGS[selectedShipId].name;
+      hudScore.textContent = state.score;
+      hudHigh.textContent = state.highScore;
+      hudWave.textContent = state.wave;
+      hudLives.textContent = state.lives;
+    }
+
+    function startNewGame() {
+      const cfg = SHIP_CONFIGS[selectedShipId];
+      state.score = 0;
+      state.wave = 1;
+      state.lives = cfg.lives;
+      state.bullets = [];
+      state.enemyBullets = [];
+      state.particles = [];
+      state.paused = false;
+      state.running = true;
+
+      state.player.x = canvas.width / 2;
+      state.player.y = canvas.height - 46;
+      state.player.width = cfg.width;
+      state.player.height = cfg.height;
+      state.player.speed = cfg.speed;
+      state.player.cooldown = cfg.cooldown;
+      state.player.shootTimer = 0;
+      state.player.invulnTimer = 1.0;
+
+      createIslands();
+      createWave(state.wave);
+      updateHud();
+
+      pauseBtn.textContent = 'Pause (P)';
+      menuOverlay.classList.add('hidden');
+      playTone(440, 0.12, 'triangle', 0.06, 660);
+    }
+
+    function endGame(victory = false) {
+      state.running = false;
+      if (state.score > state.highScore) {
+        state.highScore = state.score;
+        localStorage.setItem(HIGH_SCORE_KEY, String(state.highScore));
+      }
+      updateHud();
+
+      overlayTitle.textContent = victory ? 'Sejr på havet!' : 'Skibet er sænket!';
+      overlayDesc.textContent = `Du opnåede ${state.score} point i bølge ${state.wave}. Vælg et skib herunder for at tage en ny runde.`;
+      startBtn.textContent = 'Spil igen';
+      menuOverlay.classList.remove('hidden');
+      playTone(220, 0.35, 'sawtooth', 0.06, 95);
+    }
+
+    function firePlayerShot() {
+      if (state.player.shootTimer > 0) return;
+      state.bullets.push({
+        x: state.player.x,
+        y: state.player.y - 20,
+        vy: -560,
+        radius: 3.5
+      });
+      state.player.shootTimer = state.player.cooldown;
+      playTone(680, 0.09, 'square', 0.04, 340);
+    }
+
+    function fireEnemyShot() {
+      const aliveEnemies = state.enemies.filter(e => e.alive);
+      if (!aliveEnemies.length) return;
+
+      // Vælg primært blandt nederste skibe i hver kolonne
+      const shooter = aliveEnemies[Math.floor(Math.random() * aliveEnemies.length)];
+      state.enemyBullets.push({
+        x: shooter.x,
+        y: shooter.y + 12,
+        vy: 250 + state.wave * 24,
+        isTorpedo: shooter.type === 'sub'
+      });
+      playTone(190, 0.11, 'triangle', 0.035, 130);
+    }
+
+    function update(dt) {
+      state.waveOffset += dt * 28;
+
+      if (!state.running || state.paused) return;
+
+      // Spillerbevægelse
+      const p = state.player;
+      if (p.shootTimer > 0) p.shootTimer -= dt;
+      if (p.invulnTimer > 0) p.invulnTimer -= dt;
+
+      if (keys.left) p.x -= p.speed * dt;
+      if (keys.right) p.x += p.speed * dt;
+
+      const margin = p.width / 2 + 14;
+      p.x = Math.max(margin, Math.min(canvas.width - margin, p.x));
+
+      if (keys.shoot) {
+        firePlayerShot();
+      }
+
+      // Egne skud
+      for (let i = state.bullets.length - 1; i >= 0; i--) {
+        const b = state.bullets[i];
+        b.y += b.vy * dt;
+        if (b.y < -10) {
+          state.bullets.splice(i, 1);
+          continue;
+        }
+
+        // Rammer egne øer/skær
+        let hitIsland = false;
+        for (const isl of state.islands) {
+          if (isl.hp > 0 && b.x >= isl.x && b.x <= isl.x + isl.width && b.y >= isl.y && b.y <= isl.y + isl.height) {
+            isl.hp--;
+            spawnExplosion(b.x, b.y, '#cbd5e1', 6);
+            state.bullets.splice(i, 1);
+            hitIsland = true;
+            break;
+          }
+        }
+        if (hitIsland) continue;
+
+        // Rammer fjendtligt skib/ubåd
+        for (const enemy of state.enemies) {
+          if (!enemy.alive) continue;
+          if (
+            Math.abs(b.x - enemy.x) <= enemy.width * 0.5 &&
+            Math.abs(b.y - enemy.y) <= enemy.height * 0.55
+          ) {
+            enemy.alive = false;
+            state.bullets.splice(i, 1);
+            state.score += enemy.points;
+            if (state.score > state.highScore) {
+              state.highScore = state.score;
+              localStorage.setItem(HIGH_SCORE_KEY, String(state.highScore));
+            }
+            updateHud();
+            spawnExplosion(enemy.x, enemy.y, enemy.type === 'sub' ? '#38bdf8' : '#fb923c', 16);
+            playTone(280, 0.14, 'sawtooth', 0.05, 110);
+            break;
+          }
+        }
+      }
+
+      // Fjendeflådens bevægelse
+      const aliveEnemies = state.enemies.filter(e => e.alive);
+      if (aliveEnemies.length === 0) {
+        state.wave++;
+        updateHud();
+        createWave(state.wave);
+        playTone(520, 0.22, 'triangle', 0.06, 780);
+        return;
+      }
+
+      const speedBoost = 1 + (1 - aliveEnemies.length / state.enemies.length) * 1.45;
+      const currentSpeed = state.fleetSpeed * speedBoost;
+
+      let hitEdge = false;
+      for (const e of aliveEnemies) {
+        e.x += state.fleetDir * currentSpeed * dt;
+        if (e.x + e.width / 2 >= canvas.width - 18 || e.x - e.width / 2 <= 18) {
+          hitEdge = true;
+        }
+      }
+
+      if (hitEdge) {
+        state.fleetDir *= -1;
+        for (const e of aliveEnemies) {
+          e.y += 18;
+          if (e.y + e.height / 2 >= p.y - 16) {
+            endGame(false);
+            return;
+          }
+        }
+      }
+
+      // Fjendeskud
+      state.enemyShootTimer -= dt;
+      if (state.enemyShootTimer <= 0) {
+        fireEnemyShot();
+        state.enemyShootTimer = Math.max(0.45, (1.25 - state.wave * 0.08) * (0.7 + Math.random() * 0.6));
+      }
+
+      for (let i = state.enemyBullets.length - 1; i >= 0; i--) {
+        const eb = state.enemyBullets[i];
+        eb.y += eb.vy * dt;
+        if (eb.y > canvas.height + 12) {
+          state.enemyBullets.splice(i, 1);
+          continue;
+        }
+
+        // Rammer øer/skær
+        let hitIsland = false;
+        for (const isl of state.islands) {
+          if (isl.hp > 0 && eb.x >= isl.x && eb.x <= isl.x + isl.width && eb.y >= isl.y && eb.y <= isl.y + isl.height) {
+            isl.hp--;
+            spawnExplosion(eb.x, eb.y, '#94a3b8', 7);
+            state.enemyBullets.splice(i, 1);
+            hitIsland = true;
+            break;
+          }
+        }
+        if (hitIsland) continue;
+
+        // Rammer spillerens skib
+        if (
+          p.invulnTimer <= 0 &&
+          Math.abs(eb.x - p.x) <= p.width * 0.45 &&
+          Math.abs(eb.y - p.y) <= p.height * 0.55
+        ) {
+          state.enemyBullets.splice(i, 1);
+          state.lives--;
+          p.invulnTimer = 1.6;
+          updateHud();
+          spawnExplosion(p.x, p.y, '#f43f5e', 22);
+          playTone(160, 0.25, 'sawtooth', 0.07, 70);
+
+          if (state.lives <= 0) {
+            endGame(false);
+            return;
+          }
+        }
+      }
+
+      // Partikler
+      for (let i = state.particles.length - 1; i >= 0; i--) {
+        const pt = state.particles[i];
+        pt.x += pt.vx * dt;
+        pt.y += pt.vy * dt;
+        pt.life -= dt;
+        if (pt.life <= 0) {
+          state.particles.splice(i, 1);
+        }
+      }
+    }
+
+    function drawSeaBackground() {
+      const grad = ctx.createLinearGradient(0, 0, 0, canvas.height);
+      grad.addColorStop(0, '#0a4d8c');
+      grad.addColorStop(0.55, '#0d63b0');
+      grad.addColorStop(1, '#083b6e');
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+      // Blide bølgelinjer i vandet
+      ctx.strokeStyle = 'rgba(186, 230, 253, 0.14)';
+      ctx.lineWidth = 2;
+      for (let y = 36; y < canvas.height; y += 44) {
+        ctx.beginPath();
+        for (let x = 0; x <= canvas.width; x += 40) {
+          const offset = Math.sin((x + state.waveOffset + y) * 0.035) * 3;
+          if (x === 0) ctx.moveTo(x, y + offset);
+          else ctx.lineTo(x, y + offset);
+        }
+        ctx.stroke();
+      }
+    }
+
+    function drawIslands() {
+      for (const isl of state.islands) {
+        if (isl.hp <= 0) continue;
+        const alpha = 0.35 + (isl.hp / isl.maxHp) * 0.65;
+
+        ctx.save();
+        ctx.globalAlpha = alpha;
+
+        // Sand/skær-base
+        ctx.fillStyle = '#ca8a04';
+        ctx.beginPath();
+        ctx.roundRect(isl.x, isl.y + 6, isl.width, isl.height - 6, 8);
+        ctx.fill();
+
+        // Grøn/klippetop
+        ctx.fillStyle = '#15803d';
+        ctx.beginPath();
+        ctx.roundRect(isl.x + 6, isl.y, isl.width - 12, isl.height - 8, 7);
+        ctx.fill();
+
+        ctx.restore();
+      }
+    }
+
+    function draw() {
+      drawSeaBackground();
+      drawIslands();
+
+      // Fjender
+      for (const enemy of state.enemies) {
+        if (enemy.alive) drawEnemy(enemy);
+      }
+
+      // Egne missiler/granater
+      for (const b of state.bullets) {
+        ctx.fillStyle = '#fde047';
+        ctx.beginPath();
+        ctx.roundRect(b.x - 2, b.y - 8, 4, 14, 2);
+        ctx.fill();
+      }
+
+      // Fjendens torpedoer/skud
+      for (const eb of state.enemyBullets) {
+        ctx.fillStyle = eb.isTorpedo ? '#38bdf8' : '#fb7185';
+        ctx.beginPath();
+        ctx.roundRect(eb.x - 2.5, eb.y - 6, 5, 13, 2.5);
+        ctx.fill();
+      }
+
+      // Spillerens valgte krigsskib
+      const p = state.player;
+      drawPlayerShip(ctx, p.x, p.y, p.width, p.height, selectedShipId, p.invulnTimer > 0);
+
+      // Eksplosionspartikler
+      for (const pt of state.particles) {
+        ctx.save();
+        ctx.globalAlpha = Math.max(0, pt.life / pt.maxLife);
+        ctx.fillStyle = pt.color;
+        ctx.beginPath();
+        ctx.arc(pt.x, pt.y, 3, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+
+      if (state.paused && state.running) {
+        ctx.fillStyle = 'rgba(6, 20, 36, 0.65)';
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+        ctx.fillStyle = '#f8fafc';
+        ctx.font = 'bold 32px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText('PAUSE', canvas.width / 2, canvas.height / 2);
+      }
+    }
+
+    // Tegn forhåndsvisningerne i startmenuen
+    function renderPreviews() {
+      const prevH = document.getElementById('previewHuitfeldt').getContext('2d');
+      prevH.clearRect(0, 0, 230, 54);
+      drawPlayerShip(prevH, 115, 31, 86, 30, 'huitfeldt', false);
+
+      const prevA = document.getElementById('previewAbsalon').getContext('2d');
+      prevA.clearRect(0, 0, 230, 54);
+      drawPlayerShip(prevA, 115, 31, 96, 34, 'absalon', false);
+    }
+
+    window.addEventListener('keydown', e => {
+      if (e.code === 'ArrowLeft' || e.code === 'KeyA') {
+        keys.left = true;
+        e.preventDefault();
+      } else if (e.code === 'ArrowRight' || e.code === 'KeyD') {
+        keys.right = true;
+        e.preventDefault();
+      } else if (e.code === 'Space') {
+        keys.shoot = true;
+        e.preventDefault();
+      } else if (e.code === 'KeyP' && state.running) {
+        state.paused = !state.paused;
+        pauseBtn.textContent = state.paused ? 'Fortsæt (P)' : 'Pause (P)';
+      }
+    });
+
+    window.addEventListener('keyup', e => {
+      if (e.code === 'ArrowLeft' || e.code === 'KeyA') keys.left = false;
+      if (e.code === 'ArrowRight' || e.code === 'KeyD') keys.right = false;
+      if (e.code === 'Space') keys.shoot = false;
+    });
+
+    startBtn.addEventListener('click', startNewGame);
+
+    soundBtn.addEventListener('click', () => {
+      soundEnabled = !soundEnabled;
+      soundBtn.textContent = soundEnabled ? 'Lyd: Til' : 'Lyd: Fra';
+    });
+
+    pauseBtn.addEventListener('click', () => {
+      if (!state.running) return;
+      state.paused = !state.paused;
+      pauseBtn.textContent = state.paused ? 'Fortsæt (P)' : 'Pause (P)';
+    });
+
+    menuBtn.addEventListener('click', () => {
+      state.running = false;
+      overlayTitle.textContent = 'Vælg dit skib';
+      overlayDesc.textContent = 'Skift mellem Iver Huitfeldt-klassen og Absalon-klassen og start et nyt slag.';
+      startBtn.textContent = 'Start nyt slag';
+      menuOverlay.classList.remove('hidden');
+    });
+
+    let lastTime = performance.now();
+    function loop(now) {
+      const dt = Math.min(0.05, (now - lastTime) / 1000);
+      lastTime = now;
+      update(dt);
+      draw();
+      requestAnimationFrame(loop);
+    }
+
+    renderPreviews();
+    createIslands();
+    createWave(1);
+    requestAnimationFrame(loop);
+  </script>
+</body>
+</html>
