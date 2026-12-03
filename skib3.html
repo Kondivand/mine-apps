@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Søværnet: Østersø-patrulje — v1.0.3</title>
+  <title>Søværnet: Østersø-patrulje — v1.0.9</title>
   <style>
     :root {
       --bg-dark: #06182c;
@@ -37,7 +37,7 @@
 
     .game-shell {
       width: 100%;
-      max-width: 980px;
+      max-width: 1020px;
       background: var(--panel);
       border: 1px solid var(--border);
       border-radius: 16px;
@@ -50,7 +50,7 @@
       justify-content: space-between;
       align-items: center;
       flex-wrap: wrap;
-      gap: 12px;
+      gap: 10px;
       margin-bottom: 12px;
       padding: 10px 14px;
       background: rgba(6, 24, 44, 0.8);
@@ -62,20 +62,21 @@
       display: flex;
       align-items: center;
       flex-wrap: wrap;
-      gap: 16px;
+      gap: 14px;
       font-weight: 600;
-      font-size: 0.94rem;
+      font-size: 0.92rem;
     }
 
     .hud-item span {
       color: var(--muted);
       font-weight: 500;
-      margin-right: 5px;
+      margin-right: 4px;
     }
 
     .hud-controls {
       display: flex;
       gap: 8px;
+      flex-wrap: wrap;
     }
 
     .btn-small {
@@ -83,13 +84,13 @@
       color: var(--text);
       border: 1px solid var(--border);
       border-radius: 8px;
-      padding: 6px 12px;
-      font-size: 0.84rem;
+      padding: 6px 11px;
+      font-size: 0.83rem;
       font-weight: 600;
       cursor: pointer;
     }
 
-    .btn-small:hover {
+    .btn-small:hover:not(:disabled) {
       background: #1f5285;
     }
 
@@ -145,7 +146,7 @@
     .overlay p {
       margin: 0 0 20px 0;
       color: #cbd5e1;
-      max-width: 600px;
+      max-width: 620px;
       line-height: 1.5;
     }
 
@@ -253,6 +254,7 @@
         <div class="hud-item"><span>Rekord:</span><strong id="hudHigh">0</strong></div>
         <div class="hud-item"><span>Bølge:</span><strong id="hudWave">1</strong></div>
         <div class="hud-item"><span>Skrog / Liv:</span><strong id="hudLives">3</strong></div>
+        <div class="hud-item"><span>Bobler:</span><strong id="hudBubbles">0 / 0</strong></div>
       </div>
       <div class="hud-controls">
         <button class="btn-small" id="soundBtn" type="button">Lyd: Til</button>
@@ -262,13 +264,13 @@
     </div>
 
     <div class="canvas-wrap">
-      <canvas id="gameCanvas" width="940" height="540"></canvas>
+      <canvas id="gameCanvas" width="980" height="540"></canvas>
 
       <div class="overlay" id="menuOverlay">
-        <span class="version-tag">v1.0.3 — Side-scrolling PC Edition</span>
+        <span class="version-tag">v1.0.9 — Side-scrolling PC Edition</span>
         <h1 id="overlayTitle">Østersø-patrulje</h1>
         <p id="overlayDesc">
-          Sejl fra venstre mod højre, styr udenom palmeøerne, og pas på de befæstede missil-øer der skyder 3 missiler ad gangen!
+          Sejl fra venstre mod højre, få helikopterstøtte efter 15 sek. og støtteskib efter 30 sek. (som sejler ind og ud ca. hver 10. sek.), samt skyd torpedoer med <strong style="color:#fff">X</strong>.
         </p>
 
         <div class="ship-picker">
@@ -278,7 +280,7 @@
             <div class="ship-role">Hurtig luftforsvarsfregat</div>
             <div class="ship-stats">
               • Høj manøvrefart på havet<br />
-              • Hurtige missiler (kort genladning)<br />
+              • Jævne missiler (halvt så mange)<br />
               • 3 liv fra start
             </div>
           </div>
@@ -307,7 +309,7 @@
         Pause: <kbd>P</kbd>
       </div>
       <div>
-        Missil-ø = <strong>75</strong> &nbsp;•&nbsp; Ubåd = <strong>50</strong> &nbsp;•&nbsp; Korvet = <strong>30</strong> &nbsp;•&nbsp; Patruljebåd = <strong>15</strong>
+        Slava/Udaloy = <strong>120</strong> &nbsp;•&nbsp; Ubåd = <strong>50</strong> &nbsp;•&nbsp; Korvet = <strong>30</strong> &nbsp;•&nbsp; Patruljebåd = <strong>15</strong>
       </div>
     </div>
   </div>
@@ -321,6 +323,7 @@
     const hudHigh = document.getElementById('hudHigh');
     const hudWave = document.getElementById('hudWave');
     const hudLives = document.getElementById('hudLives');
+    const hudBubbles = document.getElementById('hudBubbles');
 
     const menuOverlay = document.getElementById('menuOverlay');
     const overlayTitle = document.getElementById('overlayTitle');
@@ -338,12 +341,16 @@
         names: [
           'Vepr (Akula)',
           'Pantera (Akula)',
+          'Volk (Akula)',
+          'Kuzbass (Akula)',
+          'Samara (Akula)',
           'Krasnodar (Kilo)',
           'Novorossiysk (Kilo)',
           'Kolpino (Kilo)',
           'Magadan (Kilo)',
           'B-260 Chita (Akula)',
-          'B-394 (Akula)'
+          'B-394 (Akula)',
+          'Stary Oskol (Kilo)'
         ]
       },
       corvette: {
@@ -353,7 +360,9 @@
           'Soobrazitelnyy',
           'Boikiy',
           'Stoikiy',
-          'Gremyashchiy'
+          'Gremyashchiy',
+          'Provornyy',
+          'Aldar Tsydenzhapov'
         ]
       },
       patrol: {
@@ -361,12 +370,29 @@
         names: [
           'R-60',
           'R-298',
+          'R-334 Ivanovets',
           'Mytishchi',
           'Sovetsk',
-          'Uglich'
+          'Uglich',
+          'Velikiy Ustyug',
+          'Grad Sviyazhsk'
+        ]
+      },
+      heavy: {
+        classLabel: 'Slava / Udaloy-klassen',
+        names: [
+          'Moskva (Slava)',
+          'Marshal Ustinov (Slava)',
+          'Varyag (Slava)',
+          'Severomorsk (Udaloy)',
+          'Vice-Admiral Kulakov (Udaloy)',
+          'Admiral Levchenko (Udaloy)',
+          'Admiral Vinogradov (Udaloy)'
         ]
       }
     };
+
+    const TOTAL_NAMED_SHIPS = Object.values(CLASS_ROSTER).reduce((sum, grp) => sum + grp.names.length, 0);
 
     const SHIP_CONFIGS = {
       huitfeldt: {
@@ -375,7 +401,7 @@
         width: 92,
         height: 30,
         speed: 330,
-        missileCooldown: 0.24,
+        missileCooldown: 0.48,
         torpedoCooldown: 0.85,
         lives: 3
       },
@@ -385,7 +411,7 @@
         width: 102,
         height: 34,
         speed: 275,
-        missileCooldown: 0.31,
+        missileCooldown: 0.62,
         torpedoCooldown: 0.62,
         lives: 4
       }
@@ -414,6 +440,7 @@
       seaScroll: 0,
       waveTotalToSpawn: 10,
       waveSpawned: 0,
+      heavyPendingCount: 0,
       waveClearedPending: false,
       wellDoneTimer: 0,
       spawnTimer: 0.8,
@@ -421,13 +448,37 @@
       islandsSpawnedCount: 0,
       usedNamesInRound: new Set(),
       hitShipNamesEver: new Set(),
+      helicopter: {
+        active: false,
+        x: 115,
+        y: 250,
+        timer: 0,
+        duration: 8.5,
+        fireTimer: 0.5,
+        cooldown: 10,
+        cooldownTimer: 0,
+        initialDelay: 15,
+        initialLaunched: false
+      },
+      allyShip: {
+        active: false,
+        shipId: 'absalon',
+        x: -110,
+        y: 340,
+        patrolTimer: 0,
+        patrolDuration: 7.5,
+        fireTimer: 0.7,
+        reappearTimer: 10,
+        initialDelay: 30,
+        initialArrived: false
+      },
       player: {
         x: 115,
         y: canvas.height / 2,
         width: 92,
         height: 30,
         speed: 330,
-        missileCooldown: 0.24,
+        missileCooldown: 0.48,
         torpedoCooldown: 0.85,
         missileTimer: 0,
         torpedoTimer: 0,
@@ -486,8 +537,8 @@
       return chosen;
     }
 
-    function pickAnyAvailableTypeAndName() {
-      const types = ['sub', 'corvette', 'patrol'];
+    function pickAnyAvailableTypeAndName(includeHeavy = false) {
+      const types = includeHeavy ? ['heavy', 'sub', 'corvette', 'patrol'] : ['sub', 'corvette', 'patrol'];
       const candidates = [];
       for (const t of types) {
         const available = CLASS_ROSTER[t].names.filter(n => !state.usedNamesInRound.has(n));
@@ -499,6 +550,111 @@
       const pick = candidates[Math.floor(Math.random() * candidates.length)];
       state.usedNamesInRound.add(pick.name);
       return pick;
+    }
+
+    function launchHelicopter() {
+      if (!state.running || state.paused) return;
+      const h = state.helicopter;
+      if (h.active) return;
+
+      h.active = true;
+      h.x = state.player.x + 8;
+      h.y = state.player.y - 16;
+      h.timer = h.duration;
+      h.fireTimer = 0.45;
+      h.cooldownTimer = 0;
+      spawnExplosion(h.x, h.y + 8, '#e2e8f0', 10);
+      playTone(540, 0.16, 'triangle', 0.05, 760);
+    }
+
+    function summonAllyShip() {
+      if (!state.running || state.paused) return;
+      const a = state.allyShip;
+      if (a.active) return;
+
+      a.shipId = selectedShipId === 'huitfeldt' ? 'absalon' : 'huitfeldt';
+      a.active = true;
+      a.x = -95;
+      a.y = state.player.y > canvas.height * 0.55
+        ? Math.max(70, state.player.y - 115)
+        : Math.min(canvas.height - 60, state.player.y + 115);
+      a.patrolTimer = a.patrolDuration;
+      a.fireTimer = 0.65;
+      playTone(360, 0.18, 'triangle', 0.05, 520);
+    }
+
+    function drawHelicopter(c, x, y) {
+      c.save();
+      c.translate(x, y);
+
+      const rotorSpan = 24 + Math.sin(performance.now() * 0.045) * 6;
+
+      c.fillStyle = '#475569';
+      c.beginPath();
+      c.moveTo(-14, 0);
+      c.lineTo(-32, -4);
+      c.lineTo(-32, 3);
+      c.lineTo(-14, 3);
+      c.closePath();
+      c.fill();
+
+      c.fillStyle = '#e2e8f0';
+      c.fillRect(-34, -8, 3, 9);
+
+      c.fillStyle = '#64748b';
+      c.beginPath();
+      c.ellipse(0, 1, 16, 7, 0, 0, Math.PI * 2);
+      c.fill();
+
+      c.fillStyle = '#38bdf8';
+      c.beginPath();
+      c.arc(8, 0, 4.5, -Math.PI * 0.4, Math.PI * 0.45);
+      c.fill();
+
+      c.fillStyle = '#dc2626';
+      c.fillRect(-10, -1, 7, 4.5);
+      c.fillStyle = '#ffffff';
+      c.fillRect(-8, -1, 1.2, 4.5);
+      c.fillRect(-10, 0.7, 7, 1.1);
+
+      c.fillStyle = '#cbd5e1';
+      c.fillRect(-2, -10, 4, 5);
+      c.strokeStyle = '#f8fafc';
+      c.lineWidth = 2.4;
+      c.beginPath();
+      c.moveTo(-rotorSpan, -10);
+      c.lineTo(rotorSpan, -10);
+      c.stroke();
+
+      c.restore();
+    }
+
+    function drawBlinkingTorpedoPrompt() {
+      const p = state.player;
+      if (!state.running || p.torpedoTimer > 0) return;
+
+      const blinkOn = Math.floor(performance.now() / 420) % 2 === 0;
+      if (!blinkOn) return;
+
+      const px = p.x + p.width * 0.46;
+      const py = p.y + 24;
+
+      ctx.save();
+      ctx.fillStyle = 'rgba(15, 23, 42, 0.9)';
+      ctx.strokeStyle = '#22d3ee';
+      ctx.lineWidth = 1.8;
+
+      ctx.beginPath();
+      ctx.roundRect(px - 14, py - 10, 28, 20, 6);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = '#22d3ee';
+      ctx.font = 'bold 12px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('X', px, py);
+      ctx.restore();
     }
 
     function createIsland(startX, forceType = null) {
@@ -555,8 +711,8 @@
     function seedInitialIslands() {
       state.islands = [];
       state.islandsSpawnedCount = 0;
-      createIsland(470, 'palm');
-      createIsland(810, 'palm');
+      createIsland(490, 'palm');
+      createIsland(840, 'palm');
     }
 
     function drawPalmTree(c, baseX, baseY, palm) {
@@ -613,7 +769,6 @@
       c.translate(isl.x, isl.y - 6);
 
       if (!isl.launcherAlive) {
-        // Rygende, ødelagt fundament
         c.fillStyle = '#334155';
         c.beginPath();
         c.ellipse(0, 2, 13, 6, 0, 0, Math.PI * 2);
@@ -625,7 +780,6 @@
         return;
       }
 
-      // Beton-bunker / drejesokkel
       c.fillStyle = '#475569';
       c.beginPath();
       c.ellipse(0, 3, 14, 7, 0, 0, Math.PI * 2);
@@ -634,19 +788,16 @@
       c.fillStyle = '#64748b';
       c.fillRect(-9, -4, 18, 7);
 
-      // Drejetårn og 3-rørs missil-launcher rettet mod venstre
       const charging = isl.shootTimer < 0.55;
       c.save();
       c.translate(-2, -6);
       c.rotate(0.18);
 
-      // 3 affyringsrør
       c.fillStyle = '#1e293b';
       c.fillRect(-16, -8, 22, 4);
       c.fillRect(-17, -3, 22, 4);
       c.fillRect(-16, 2, 22, 4);
 
-      // Røde/orange sprænghoved-markeringer i mundingerne
       c.fillStyle = charging ? '#fbbf24' : '#ef4444';
       c.fillRect(-17, -7.5, 3.5, 3);
       c.fillRect(-18, -2.5, 3.5, 3);
@@ -654,7 +805,6 @@
 
       c.restore();
 
-      // HP-bjælke over launcheren hvis ramt
       if (isl.launcherHp < isl.launcherMaxHp) {
         c.fillStyle = '#0f172a';
         c.fillRect(-16, -21, 32, 4);
@@ -668,13 +818,11 @@
     function drawIsland(isl) {
       ctx.save();
 
-      // Lavvandsring
       ctx.fillStyle = 'rgba(56, 189, 248, 0.34)';
       ctx.beginPath();
       ctx.ellipse(isl.x, isl.y + 2, isl.rx + 9, isl.ry + 6, 0, 0, Math.PI * 2);
       ctx.fill();
 
-      // Skumkant
       ctx.strokeStyle = 'rgba(240, 249, 255, 0.5)';
       ctx.lineWidth = 1.5;
       ctx.beginPath();
@@ -682,7 +830,6 @@
       ctx.stroke();
 
       if (isl.hasLauncher) {
-        // Klippe- og sandø til missilbatteriet
         ctx.fillStyle = '#ca8a04';
         ctx.beginPath();
         ctx.ellipse(isl.x, isl.y, isl.rx, isl.ry, 0, 0, Math.PI * 2);
@@ -695,7 +842,6 @@
 
         drawMissileLauncher(ctx, isl);
       } else {
-        // Gylden sandø med 1-3 palmer
         ctx.fillStyle = '#eab308';
         ctx.beginPath();
         ctx.ellipse(isl.x, isl.y, isl.rx, isl.ry, 0, 0, Math.PI * 2);
@@ -808,10 +954,37 @@
 
       c.fillStyle = 'rgba(186, 230, 253, 0.25)';
       c.beginPath();
-      c.ellipse(8, 11, enemy.width * 0.56, 3.8, 0, 0, Math.PI * 2);
+      c.ellipse(8, 12, enemy.width * 0.56, 4.2, 0, 0, Math.PI * 2);
       c.fill();
 
-      if (enemy.type === 'sub') {
+      if (enemy.type === 'heavy') {
+        c.fillStyle = '#334155';
+        c.beginPath();
+        c.moveTo(-hw, 0);
+        c.lineTo(-hw + 10, 13);
+        c.lineTo(hw - 8, 13);
+        c.lineTo(hw, 0);
+        c.closePath();
+        c.fill();
+
+        c.fillStyle = '#64748b';
+        c.fillRect(-hw + 14, -8, enemy.width - 26, 9);
+        c.fillRect(-12, -13, 24, 6);
+
+        c.fillStyle = '#cbd5e1';
+        c.fillRect(-18, -19, 6, 11);
+        c.fillRect(10, -18, 6, 10);
+
+        c.fillStyle = '#ef4444';
+        c.fillRect(-3, -11, 6, 3);
+
+        if (showHpBar) {
+          c.fillStyle = '#0f172a';
+          c.fillRect(-26, -25, 52, 5);
+          c.fillStyle = '#f43f5e';
+          c.fillRect(-26, -25, 52 * Math.max(0, enemy.hp / enemy.maxHp), 5);
+        }
+      } else if (enemy.type === 'sub') {
         c.fillStyle = '#1e293b';
         c.beginPath();
         c.ellipse(0, 4, hw, 7, 0, 0, Math.PI * 2);
@@ -950,8 +1123,8 @@
           x: enemy.x,
           y: enemy.y,
           label: enemy.name,
-          life: 1.75,
-          maxLife: 1.75
+          life: 1.85,
+          maxLife: 1.85
         });
       }
 
@@ -962,8 +1135,8 @@
         height: enemy.height,
         type: enemy.type,
         tilt: (Math.random() > 0.5 ? 1 : -1) * (0.28 + Math.random() * 0.22),
-        life: 0.85,
-        maxLife: 0.85
+        life: enemy.type === 'heavy' ? 1.15 : 0.85,
+        maxLife: enemy.type === 'heavy' ? 1.15 : 0.85
       });
 
       addScore(enemy.points);
@@ -972,9 +1145,9 @@
         enemy.x,
         enemy.y,
         projKind === 'torpedo' ? '#22d3ee' : '#fb923c',
-        projKind === 'torpedo' ? 22 : 15
+        enemy.type === 'heavy' ? 28 : (projKind === 'torpedo' ? 22 : 15)
       );
-      playTone(260, 0.14, 'sawtooth', 0.05, 105);
+      playTone(enemy.type === 'heavy' ? 190 : 260, 0.16, 'sawtooth', 0.055, 85);
     }
 
     function fireIslandSalvo(isl) {
@@ -1006,6 +1179,7 @@
       state.wave = waveNum;
       state.waveTotalToSpawn = 8 + waveNum * 2;
       state.waveSpawned = 0;
+      state.heavyPendingCount = waveNum % 2 === 0 ? (waveNum >= 4 ? 2 : 1) : 0;
       state.waveClearedPending = false;
       state.spawnTimer = 0.55;
       state.usedNamesInRound.clear();
@@ -1018,6 +1192,7 @@
       hudHigh.textContent = state.highScore;
       hudWave.textContent = state.wave;
       hudLives.textContent = state.lives;
+      hudBubbles.textContent = `${state.hitShipNamesEver.size} / ${TOTAL_NAMED_SHIPS}`;
     }
 
     function startNewGame() {
@@ -1027,6 +1202,18 @@
       state.wellDoneTimer = 0;
       state.islandSpawnTimer = 2.2;
       state.hitShipNamesEver.clear();
+
+      state.helicopter.active = false;
+      state.helicopter.cooldownTimer = 0;
+      state.helicopter.initialDelay = 15;
+      state.helicopter.initialLaunched = false;
+
+      state.allyShip.active = false;
+      state.allyShip.shipId = selectedShipId === 'huitfeldt' ? 'absalon' : 'huitfeldt';
+      state.allyShip.patrolTimer = 0;
+      state.allyShip.reappearTimer = 10;
+      state.allyShip.initialDelay = 30;
+      state.allyShip.initialArrived = false;
 
       state.projectiles = [];
       state.enemyProjectiles = [];
@@ -1066,7 +1253,7 @@
       updateHud();
 
       overlayTitle.textContent = 'Skibet er sænket!';
-      overlayDesc.textContent = `Du opnåede ${state.score} point og nåede bølge ${state.wave}. Vælg et skib herunder for at sejle ud igen.`;
+      overlayDesc.textContent = `Du opnåede ${state.score} point i bølge ${state.wave} og fik boblen på ${state.hitShipNamesEver.size} ud af ${TOTAL_NAMED_SHIPS} skibe.`;
       startBtn.textContent = 'Sejl ud igen';
       menuOverlay.classList.remove('hidden');
       playTone(210, 0.35, 'sawtooth', 0.06, 90);
@@ -1075,22 +1262,30 @@
     function spawnEnemyFromRight() {
       if (state.waveSpawned >= state.waveTotalToSpawn) return;
 
-      const roll = Math.random();
       let desiredType = 'patrol';
-      if (roll > 0.68) desiredType = 'sub';
-      else if (roll > 0.34) desiredType = 'corvette';
+      if (state.heavyPendingCount > 0 && (state.waveSpawned >= 2 || state.waveSpawned === state.waveTotalToSpawn - 1)) {
+        desiredType = 'heavy';
+      } else {
+        const roll = Math.random();
+        if (roll > 0.68) desiredType = 'sub';
+        else if (roll > 0.34) desiredType = 'corvette';
+      }
 
       let chosenName = pickAvailableNameForType(desiredType);
       let chosenType = desiredType;
 
       if (!chosenName) {
-        const fallback = pickAnyAvailableTypeAndName();
+        const fallback = pickAnyAvailableTypeAndName(chosenType === 'heavy');
         if (!fallback) {
           state.waveTotalToSpawn = state.waveSpawned;
           return;
         }
         chosenType = fallback.type;
         chosenName = fallback.name;
+      }
+
+      if (chosenType === 'heavy' && state.heavyPendingCount > 0) {
+        state.heavyPendingCount--;
       }
 
       let width = 56;
@@ -1100,7 +1295,14 @@
       let speed = 135 + state.wave * 14;
       let shootInterval = Math.max(1.1, 2.5 - state.wave * 0.14);
 
-      if (chosenType === 'sub') {
+      if (chosenType === 'heavy') {
+        width = 96;
+        height = 28;
+        hp = 5 + Math.floor(state.wave / 2);
+        points = 120;
+        speed = 82 + state.wave * 8;
+        shootInterval = Math.max(0.9, 1.65 - state.wave * 0.08);
+      } else if (chosenType === 'sub') {
         width = 68;
         height = 22;
         hp = 1;
@@ -1116,13 +1318,13 @@
         shootInterval = Math.max(1.1, 2.1 - state.wave * 0.12);
       }
 
-      const marginY = 54;
+      const marginY = 58;
       let y = marginY + Math.random() * (canvas.height - marginY * 2);
       const spawnX = canvas.width + width;
 
       for (let attempt = 0; attempt < 8; attempt++) {
         const candidateY = marginY + Math.random() * (canvas.height - marginY * 2);
-        if (!isPointInsideIsland(spawnX, candidateY, width * 0.6, 26)) {
+        if (!isPointInsideIsland(spawnX, candidateY, width * 0.6, 28)) {
           y = candidateY;
           break;
         }
@@ -1180,6 +1382,148 @@
       playTone(260, 0.16, 'triangle', 0.055, 140);
     }
 
+    function updateHelicopter(dt) {
+      const h = state.helicopter;
+
+      if (!h.active) {
+        if (!h.initialLaunched) {
+          h.initialDelay -= dt;
+          if (h.initialDelay <= 0) {
+            h.initialLaunched = true;
+            launchHelicopter();
+          }
+          return;
+        }
+
+        if (h.cooldownTimer > 0) {
+          h.cooldownTimer -= dt;
+        }
+        if (h.cooldownTimer <= 0) {
+          launchHelicopter();
+        }
+        return;
+      }
+
+      h.timer -= dt;
+      const returning = h.timer <= 1.3;
+      const targetX = returning
+        ? state.player.x + 6
+        : Math.min(canvas.width * 0.36, state.player.x + 125);
+      const targetY = returning
+        ? state.player.y - 16
+        : Math.max(54, Math.min(canvas.height - 95, state.player.y - 68 + Math.sin(performance.now() * 0.004) * 18));
+
+      h.x += (targetX - h.x) * Math.min(1, dt * 3.2);
+      h.y += (targetY - h.y) * Math.min(1, dt * 3.5);
+
+      h.fireTimer -= dt;
+      if (h.fireTimer <= 0 && !returning && state.enemies.length > 0) {
+        let closest = state.enemies[0];
+        let bestDist = Math.hypot(closest.x - h.x, closest.y - h.y);
+        for (const e of state.enemies) {
+          const d = Math.hypot(e.x - h.x, e.y - h.y);
+          if (d < bestDist) {
+            bestDist = d;
+            closest = e;
+          }
+        }
+
+        const ang = Math.atan2(closest.y - h.y, closest.x - h.x);
+        const speed = 560;
+        state.projectiles.push({
+          kind: 'missile',
+          fromHeli: true,
+          x: h.x + 16,
+          y: h.y + 4,
+          vx: Math.cos(ang) * speed,
+          vy: Math.sin(ang) * speed,
+          damage: 1
+        });
+        h.fireTimer = 0.62;
+        playTone(820, 0.07, 'square', 0.03, 460);
+      }
+
+      if (h.timer <= 0) {
+        h.active = false;
+        h.cooldownTimer = h.cooldown;
+      }
+    }
+
+    function updateAllyShip(dt) {
+      const a = state.allyShip;
+
+      if (!a.active) {
+        if (!a.initialArrived) {
+          a.initialDelay -= dt;
+          if (a.initialDelay <= 0) {
+            a.initialArrived = true;
+            summonAllyShip();
+          }
+          return;
+        }
+
+        if (a.reappearTimer > 0) {
+          a.reappearTimer -= dt;
+        }
+        if (a.reappearTimer <= 0) {
+          summonAllyShip();
+        }
+        return;
+      }
+
+      a.patrolTimer -= dt;
+      const exiting = a.patrolTimer <= 0;
+
+      if (!exiting) {
+        const stationX = Math.min(canvas.width * 0.44, state.player.x + 135);
+        const desiredY = state.player.y > canvas.height * 0.55
+          ? Math.max(66, state.player.y - 105)
+          : Math.min(canvas.height - 54, state.player.y + 105);
+
+        a.x += (stationX - a.x) * Math.min(1, dt * 2.1);
+        a.y += (desiredY - a.y) * Math.min(1, dt * 2.2);
+
+        const islAtAlly = isPointInsideIsland(a.x, a.y, 52, 24);
+        if (islAtAlly) {
+          const pushDir = a.y >= islAtAlly.y ? 1 : -1;
+          a.y += pushDir * 120 * dt;
+        }
+
+        a.fireTimer -= dt;
+        if (a.fireTimer <= 0 && a.x > 40 && state.enemies.length > 0) {
+          let target = state.enemies[0];
+          let bestDist = Math.hypot(target.x - a.x, target.y - a.y);
+          for (const e of state.enemies) {
+            const d = Math.hypot(e.x - a.x, e.y - a.y);
+            if (d < bestDist) {
+              bestDist = d;
+              target = e;
+            }
+          }
+
+          const ang = Math.atan2(target.y - a.y, target.x - a.x);
+          const speed = 540;
+          state.projectiles.push({
+            kind: 'missile',
+            fromAlly: true,
+            x: a.x + 42,
+            y: a.y - 2,
+            vx: Math.cos(ang) * speed,
+            vy: Math.sin(ang) * speed,
+            damage: 1
+          });
+          a.fireTimer = 0.78;
+          playTone(680, 0.08, 'square', 0.03, 360);
+        }
+      } else {
+        a.x += 230 * dt;
+        if (a.x > canvas.width + 130) {
+          a.active = false;
+          a.reappearTimer = 10;
+        }
+      }
+    }
+
     function update(dt) {
       const scrollSpeed = 110 + state.wave * 10;
       state.seaScroll += dt * scrollSpeed;
@@ -1190,12 +1534,14 @@
         state.wellDoneTimer -= dt;
       }
 
+      updateHelicopter(dt);
+      updateAllyShip(dt);
+
       const p = state.player;
       if (p.missileTimer > 0) p.missileTimer -= dt;
       if (p.torpedoTimer > 0) p.torpedoTimer -= dt;
       if (p.invulnTimer > 0) p.invulnTimer -= dt;
 
-      // Øer der driver mod venstre + missil-øer der affyrer 3 missiler ad gangen
       state.islandSpawnTimer -= dt;
       if (state.islandSpawnTimer <= 0) {
         createIsland(canvas.width + 65);
@@ -1271,7 +1617,6 @@
         }
       }
 
-      // Egne missiler og torpedoer
       for (let i = state.projectiles.length - 1; i >= 0; i--) {
         const proj = state.projectiles[i];
         proj.x += proj.vx * dt;
@@ -1284,16 +1629,17 @@
             r: proj.kind === 'torpedo' ? 3 : 2,
             life: 0.25,
             maxLife: 0.25,
-            color: proj.kind === 'torpedo' ? 'rgba(165, 243, 252, 0.55)' : 'rgba(241, 245, 249, 0.45)'
+            color: (proj.fromHeli || proj.fromAlly)
+              ? 'rgba(134, 239, 172, 0.55)'
+              : (proj.kind === 'torpedo' ? 'rgba(165, 243, 252, 0.55)' : 'rgba(241, 245, 249, 0.45)')
           });
         }
 
-        if (proj.x > canvas.width + 20) {
+        if (proj.x > canvas.width + 25 || proj.x < -25 || proj.y < -25 || proj.y > canvas.height + 25) {
           state.projectiles.splice(i, 1);
           continue;
         }
 
-        // Rammer en ø (eller dens missil-launcher)
         const islHit = isPointInsideIsland(proj.x, proj.y, 4, 4);
         if (islHit) {
           if (islHit.hasLauncher && islHit.launcherAlive) {
@@ -1335,7 +1681,6 @@
         }
       }
 
-      // Fjendtlige fartøjer
       for (let i = state.enemies.length - 1; i >= 0; i--) {
         const enemy = state.enemies[i];
         enemy.x -= enemy.speed * dt;
@@ -1346,6 +1691,8 @@
           targetY = enemy.baseY + Math.sin(enemy.phase) * 22;
         } else if (enemy.type === 'patrol') {
           targetY = enemy.baseY + Math.sin(enemy.phase * 1.3) * 10;
+        } else if (enemy.type === 'heavy') {
+          targetY = enemy.baseY + Math.sin(enemy.phase * 0.8) * 12;
         }
         enemy.y = targetY;
 
@@ -1364,11 +1711,12 @@
         enemy.shootTimer -= dt;
         if (enemy.shootTimer <= 0 && enemy.x < canvas.width - 30 && enemy.x > p.x + 70) {
           const isTorpedo = enemy.type === 'sub';
+          const baseSpeed = enemy.type === 'heavy' ? 350 + state.wave * 20 : (isTorpedo ? 270 + state.wave * 18 : 320 + state.wave * 20);
           state.enemyProjectiles.push({
             x: enemy.x - enemy.width * 0.45,
             y: enemy.y + (isTorpedo ? 5 : -2),
-            vx: -(isTorpedo ? 270 + state.wave * 18 : 320 + state.wave * 20),
-            vy: (p.y - enemy.y) * 0.22,
+            vx: -baseSpeed,
+            vy: (p.y - enemy.y) * (enemy.type === 'heavy' ? 0.34 : 0.22),
             isTorpedo
           });
           enemy.shootTimer = enemy.shootInterval * (0.75 + Math.random() * 0.5);
@@ -1403,7 +1751,6 @@
         prepareWave(state.wave + 1);
       }
 
-      // Fjendens projektiler (fra skibe og fra missil-øer)
       for (let i = state.enemyProjectiles.length - 1; i >= 0; i--) {
         const ep = state.enemyProjectiles[i];
         ep.x += ep.vx * dt;
@@ -1425,7 +1772,6 @@
           continue;
         }
 
-        // Ignorer den ø, som missilsalven selv lige er affyret fra
         const hitIsl = isPointInsideIsland(ep.x, ep.y, 4, 4);
         if (hitIsl && hitIsl !== ep.sourceIsland) {
           spawnExplosion(ep.x, ep.y, '#cbd5e1', 6);
@@ -1513,15 +1859,17 @@
       const y = canvas.height - 16;
 
       const readyRatio = Math.max(0, Math.min(1, 1 - p.torpedoTimer / p.torpedoCooldown));
+      const blinkReady = readyRatio >= 1 && Math.floor(performance.now() / 420) % 2 === 0;
+
       ctx.fillStyle = 'rgba(6, 24, 44, 0.65)';
       ctx.fillRect(x, y, barW, barH);
-      ctx.fillStyle = readyRatio >= 1 ? '#22d3ee' : '#38bdf8';
+      ctx.fillStyle = readyRatio >= 1 ? (blinkReady ? '#67e8f9' : '#0891b2') : '#38bdf8';
       ctx.fillRect(x, y, barW * readyRatio, barH);
 
-      ctx.fillStyle = '#e0f2fe';
-      ctx.font = '600 11px sans-serif';
+      ctx.fillStyle = blinkReady ? '#a5f3fc' : '#e0f2fe';
+      ctx.font = 'bold 11px sans-serif';
       ctx.textAlign = 'left';
-      ctx.fillText(readyRatio >= 1 ? 'TORPEDO KLAR (X)' : 'LADER TORPEDO...', x, y - 5);
+      ctx.fillText(readyRatio >= 1 ? 'TORPEDO KLAR [X]' : 'LADER TORPEDO...', x, y - 5);
     }
 
     function drawWellDoneBanner() {
@@ -1572,7 +1920,16 @@
       }
 
       for (const proj of state.projectiles) {
-        if (proj.kind === 'missile') {
+        if (proj.fromHeli || proj.fromAlly) {
+          ctx.save();
+          ctx.translate(proj.x, proj.y);
+          ctx.rotate(Math.atan2(proj.vy, proj.vx));
+          ctx.fillStyle = proj.fromAlly ? '#38bdf8' : '#4ade80';
+          ctx.beginPath();
+          ctx.roundRect(-7, -2, 14, 4, 2);
+          ctx.fill();
+          ctx.restore();
+        } else if (proj.kind === 'missile') {
           ctx.fillStyle = '#fde047';
           ctx.beginPath();
           ctx.roundRect(proj.x - 8, proj.y - 2, 16, 4, 2);
@@ -1605,8 +1962,18 @@
         }
       }
 
+      if (state.allyShip.active) {
+        const allyCfg = SHIP_CONFIGS[state.allyShip.shipId];
+        drawPlayerShip(ctx, state.allyShip.x, state.allyShip.y, allyCfg.width * 0.9, allyCfg.height * 0.9, state.allyShip.shipId, false);
+      }
+
       const p = state.player;
       drawPlayerShip(ctx, p.x, p.y, p.width, p.height, selectedShipId, p.invulnTimer > 0);
+      drawBlinkingTorpedoPrompt();
+
+      if (state.helicopter.active) {
+        drawHelicopter(ctx, state.helicopter.x, state.helicopter.y);
+      }
 
       for (const pt of state.particles) {
         ctx.save();
@@ -1709,6 +2076,7 @@
       requestAnimationFrame(loop);
     }
 
+    updateHud();
     renderPreviews();
     seedInitialIslands();
     requestAnimationFrame(loop);
